@@ -26,6 +26,8 @@ cycle, the warming check, and how each piece fits together (with diagrams).
 | `create_branch_case.sh` | Parameterized CESM branch-case creator, called by the orchestrator (`DRY_RUN=1` supported). |
 | `create_ENSO_controller_case.sh` | Original hand-edited script; still used manually for a lineage's first case. |
 | `orchestrator_wrapper.sh` | The PBS script actually submitted to the scheduler. |
+| `extract_nino34_plot_data.py` | Run on Derecho: extracts each lineage's monthly Niño3.4 index into small CSV files for plotting. |
+| `plots/plot_nino34_branches.m` | Run locally in MATLAB: plots those CSV files, one panel per lineage (see `plots/Example_plot_ENSO.jpeg`). |
 | `docs/RUNBOOK.md` | Operator's guide: pre-flight checklist, bootstrapping, monitoring, failure recovery. |
 | `docs/superpowers/specs/` | Original design spec and implementation plan. |
 | `tests/` | Pytest suite — decision logic, orchestrator cycles, and shell-script behavior, all without touching PBS or `/glade`. |
@@ -93,6 +95,45 @@ and some example output:
 2039: anomaly=+0.261C
 2040: anomaly=+1.307C <-- WARMING
 ```
+
+## Plotting each lineage's Niño3.4 index
+
+`extract_nino34_plot_data.py` collects what `plots/plot_nino34_branches.m`
+needs to draw every case of a lineage on one panel, as in
+`plots/Example_plot_ENSO.jpeg`. It starts from each lineage's state file
+and follows `RUN_REFCASE` in each case's `env_run.xml` back to the
+lineage's first case. Every case after the first is an MCB branch, seeded
+June through February.
+
+On Derecho, from the repo checkout (no `conda activate`):
+
+```bash
+/glade/work/jabrzenski/conda-envs/ENSO_Control/bin/python3 extract_nino34_plot_data.py \
+    --state-file state/enso_mcb_1011.json state/enso_mcb_1031.json state/enso_mcb_1051.json \
+    --output-dir /glade/derecho/scratch/jabrzenski/nino34_plot_data
+```
+
+It writes three small CSV files per lineage. A re-run only reads history
+files it has not read before. The index is the monthly Niño3.4 SST anomaly
+from a rolling 30-year climatology of the lineage's CESM2-LE member. That is
+the warming check's baseline, so the December–February mean of the plotted
+index is the anomaly `check_warming.py` compared to the threshold.
+
+Then copy the directory to your computer and plot it in MATLAB:
+
+```bash
+rsync -av jabrzenski@derecho.hpc.ucar.edu:/glade/derecho/scratch/jabrzenski/nino34_plot_data/ nino34_plot_data/
+```
+
+```matlab
+addpath plots
+plot_nino34_branches("nino34_plot_data", XLim=[2030 2060], OutFile="nino34.png")
+```
+
+Each case gets its own color, dotted over its MCB period. A band in the
+parent case's color marks the DJF season that started each branch
+(`Highlight="overlap"` shades the whole June–February parent/branch overlap
+instead). See `help plot_nino34_branches` for the other options.
 
 ## Status
 
