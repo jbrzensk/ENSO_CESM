@@ -96,6 +96,9 @@ echo "##### setting up case $RUNNAME #####"
   # restart, no June 1 restart file would ever exist to copy from.
   run ./xmlchange REST_OPTION=nmonths
   run ./xmlchange REST_N=1
+  # Without this, st_archive keeps only the segment's final restart set and
+  # leaves the interim (June 1) restart directories empty.
+  run ./xmlchange DOUT_S_SAVE_INTERIM_RESTART_FILES=TRUE
 
   run mkdir -p "$RUNDIR"
   run cp "$ICSDIR"/* "$RUNDIR"/.

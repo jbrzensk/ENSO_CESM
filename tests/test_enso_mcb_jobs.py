@@ -155,6 +155,7 @@ def test_configure_case_for_orchestration_forces_pipeline_xml_settings(monkeypat
         ["./xmlchange", "DOUT_S=TRUE"],
         ["./xmlchange", "REST_OPTION=nmonths"],
         ["./xmlchange", "REST_N=1"],
+        ["./xmlchange", "DOUT_S_SAVE_INTERIM_RESTART_FILES=TRUE"],
     ]
     assert all(cwd == "/fake/case" for _, cwd in calls)
 
@@ -510,3 +511,67 @@ def test_submit_orchestrator_self_passes_project_and_queue_when_given(monkeypatc
         "-A", "UCSD0083", "-q", "develop",
         "-v", "STATE_FILE=/glade/work/state.json", "orchestrator_wrapper.sh",
     ]
+
+
+def make_restart_dirs(rest_dir, names):
+    for name in names:
+        path = rest_dir / name
+        path.mkdir(parents=True)
+        (path / "rpointer.drv").write_text(name)
+
+
+def test_prune_restart_dirs_keeps_june_march_and_newest(tmp_path):
+    rest_dir = tmp_path / "rest"
+    make_restart_dirs(rest_dir, [
+        "2034-03-01-00000", "2034-04-01-00000", "2034-05-01-00000",
+        "2034-06-01-00000", "2034-07-01-00000", "2035-02-01-00000",
+        "2035-03-01-00000",
+    ])
+
+    removed = jobs.prune_restart_dirs(str(rest_dir))
+
+    assert sorted(p.name for p in rest_dir.iterdir()) == [
+        "2034-03-01-00000", "2034-06-01-00000", "2035-03-01-00000",
+    ]
+    assert removed == [str(rest_dir / name) for name in (
+        "2034-04-01-00000", "2034-05-01-00000", "2034-07-01-00000", "2035-02-01-00000",
+    )]
+
+
+def test_prune_restart_dirs_keeps_newest_set_even_off_june_and_march(tmp_path):
+    """A segment that stopped early must still be able to continue."""
+    rest_dir = tmp_path / "rest"
+    make_restart_dirs(rest_dir, ["2034-03-01-00000", "2034-05-01-00000", "2034-07-01-00000"])
+
+    jobs.prune_restart_dirs(str(rest_dir))
+
+    assert sorted(p.name for p in rest_dir.iterdir()) == ["2034-03-01-00000", "2034-07-01-00000"]
+
+
+def test_prune_restart_dirs_ignores_entries_not_named_like_restart_sets(tmp_path):
+    rest_dir = tmp_path / "rest"
+    make_restart_dirs(rest_dir, [
+        "2034-04-01-00000.bak", "notes", "2034-04-01", "2035-03-01-00000",
+    ])
+    (rest_dir / "2034-05-01-00000").write_text("a file, not a restart set")
+
+    assert jobs.prune_restart_dirs(str(rest_dir)) == []
+    assert sorted(p.name for p in rest_dir.iterdir()) == [
+        "2034-04-01", "2034-04-01-00000.bak", "2034-05-01-00000", "2035-03-01-00000", "notes",
+    ]
+
+
+def test_prune_restart_dirs_never_follows_symlinks(tmp_path):
+    rest_dir = tmp_path / "rest"
+    make_restart_dirs(rest_dir, ["2035-03-01-00000"])
+    target = tmp_path / "elsewhere"
+    make_restart_dirs(target, ["2034-04-01-00000"])
+    (rest_dir / "2034-04-01-00000").symlink_to(target / "2034-04-01-00000")
+
+    assert jobs.prune_restart_dirs(str(rest_dir)) == []
+    assert (rest_dir / "2034-04-01-00000").is_symlink()
+    assert (target / "2034-04-01-00000" / "rpointer.drv").exists()
+
+
+def test_prune_restart_dirs_missing_dir_deletes_nothing(tmp_path):
+    assert jobs.prune_restart_dirs(str(tmp_path / "no_such_rest")) == []

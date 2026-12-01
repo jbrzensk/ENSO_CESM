@@ -1,7 +1,11 @@
 import json
+import logging
 import os
 import re
+import shutil
 import subprocess
+
+log = logging.getLogger(__name__)
 
 JOB_ID_RE = re.compile(r"(\d+)(?:\.\S+)?\s*$")
 CASEDIR_RE = re.compile(r"^CASEDIR=(.+)$", re.MULTILINE)
@@ -20,6 +24,12 @@ STRIPPED_ENV_VARS = ("DRY_RUN",)
 
 # The season build_climatology.py averages over; part of the cache key.
 CLIMATOLOGY_SEASON = "DJF"
+
+# An archived restart set's directory name: YYYY-MM-DD-SSSSS.
+RESTART_DIR_RE = re.compile(r"^\d{4}-(\d{2})-(\d{2})-\d{5}$")
+# June 1 is the MCB branch point and March 1 ends every segment; no other
+# month's restart set is ever read again.
+KEPT_RESTART_MONTH_DAYS = {("06", "01"), ("03", "01")}
 
 
 def _run_checked(cmd, cwd=None, env=None):
@@ -119,6 +129,9 @@ def configure_case_for_orchestration(case_dir: str) -> None:
     # the RUNNING segment, which CIME only writes if asked for explicitly.
     _run_checked(["./xmlchange", "REST_OPTION=nmonths"], cwd=case_dir)
     _run_checked(["./xmlchange", "REST_N=1"], cwd=case_dir)
+    # st_archive otherwise keeps only the segment's final restart set and
+    # leaves the interim (e.g. June 1) restart directories empty.
+    _run_checked(["./xmlchange", "DOUT_S_SAVE_INTERIM_RESTART_FILES=TRUE"], cwd=case_dir)
 
 
 def resubmit_case(case_dir: str, stop_n: int) -> str:
@@ -128,6 +141,35 @@ def resubmit_case(case_dir: str, stop_n: int) -> str:
     # instead of continuing forward.
     set_continue_run(case_dir, True)
     return submit_case(case_dir)
+
+
+def prune_restart_dirs(rest_dir: str) -> list:
+    """Delete the archived restart sets in `rest_dir` no later cycle needs.
+
+    REST_N=1 archives a restart set (~20 GB) for every month. This keeps
+    every June 1 and March 1 set, plus the newest set whatever its date so
+    the case can always continue, and deletes the rest. Entries not named
+    like a restart set, and symlinks, are never touched. Returns the paths
+    deleted; a missing `rest_dir` deletes nothing.
+    """
+    if not os.path.isdir(rest_dir):
+        return []
+    restart_dirs = sorted(
+        name for name in os.listdir(rest_dir)
+        if RESTART_DIR_RE.match(name)
+        and os.path.isdir(os.path.join(rest_dir, name))
+        and not os.path.islink(os.path.join(rest_dir, name))
+    )
+    removed = []
+    # Zero-padded YYYY-MM-DD names sort by date, so the last one is newest.
+    for name in restart_dirs[:-1]:
+        if RESTART_DIR_RE.match(name).groups() in KEPT_RESTART_MONTH_DAYS:
+            continue
+        path = os.path.join(rest_dir, name)
+        shutil.rmtree(path)
+        log.info("Removed restart set %s", path)
+        removed.append(path)
+    return removed
 
 
 def flip_mcb_off(case_dir: str) -> None:

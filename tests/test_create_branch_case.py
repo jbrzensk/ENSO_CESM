@@ -74,6 +74,7 @@ def test_dry_run_sets_monthly_restart_frequency(run_script):
 
     assert "REST_OPTION=nmonths" in result.stdout
     assert "REST_N=1" in result.stdout
+    assert "DOUT_S_SAVE_INTERIM_RESTART_FILES=TRUE" in result.stdout
 
 
 def test_dry_run_builds_the_case(run_script):

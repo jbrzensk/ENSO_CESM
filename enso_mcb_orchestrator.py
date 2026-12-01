@@ -23,6 +23,11 @@ def history_file_paths(config: dict, case_name: str, year: int) -> list:
     ]
 
 
+def restart_dir_path(config: dict, case_name: str) -> str:
+    """The archived restart sets of `case_name`, one directory per date."""
+    return os.path.join(config["scratchroot"], "archive", case_name, "rest")
+
+
 def run_cycle(state_file: str, config_file: str) -> None:
     config = load_config(config_file)
     state = load_state(state_file)
@@ -30,6 +35,15 @@ def run_cycle(state_file: str, config_file: str) -> None:
     if state.stage in (Stage.FAILED, Stage.DONE):
         log.info("Lineage %s is in terminal stage %s; nothing to do.", state.lineage_name, state.stage)
         return
+
+    # The segment that just finished archived a restart set for every month;
+    # drop the ones no later cycle needs. Freeing disk is not worth halting
+    # the chain over, so a failure here is logged and the cycle carries on.
+    rest_dir = restart_dir_path(config, state.case_name)
+    try:
+        jobs.prune_restart_dirs(rest_dir)
+    except OSError:
+        log.exception("Could not prune restart sets in %s; continuing.", rest_dir)
 
     warming_result = None
     if state.stage == Stage.RUNNING:

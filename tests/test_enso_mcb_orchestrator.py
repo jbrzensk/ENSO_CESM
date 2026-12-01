@@ -174,6 +174,66 @@ def test_run_cycle_flips_mcb_off_and_runs_next_year_after_mcb_segment(monkeypatc
     assert calls == [("flip", casedir), ("resubmit", casedir, 12)]
 
 
+def test_run_cycle_prunes_restarts_of_finished_case_before_branching(
+        monkeypatch, config_file, state_file, tmp_path):
+    rest_dir = tmp_path / "scratch" / "archive" / "branch.008" / "rest"
+    for name in ("2054-03-01-00000", "2054-06-01-00000", "2054-07-01-00000",
+                 "2055-02-01-00000", "2055-03-01-00000"):
+        (rest_dir / name).mkdir(parents=True)
+    monkeypatch.setattr(jobs, "build_climatology", lambda *a, **k: "/fake/climatology.nc")
+    monkeypatch.setattr(jobs, "run_check_warming",
+                         lambda *a, **k: {"year": 2054, "anomaly_c": 1.4, "warming": True})
+    june_restart_at_branch = []
+    monkeypatch.setattr(jobs, "create_branch_case",
+                         lambda *a: june_restart_at_branch.append(
+                             (rest_dir / "2054-06-01-00000").is_dir()) or "/cases/branch.009")
+    monkeypatch.setattr(jobs, "submit_case", lambda casedir: "11111")
+    monkeypatch.setattr(jobs, "submit_orchestrator_self", lambda *a, **k: None)
+
+    orch.run_cycle(state_file, config_file)
+
+    assert june_restart_at_branch == [True]
+    assert sorted(p.name for p in rest_dir.iterdir()) == [
+        "2054-03-01-00000", "2054-06-01-00000", "2055-03-01-00000",
+    ]
+
+
+def test_run_cycle_prunes_the_mcb_branch_case_after_its_segment(monkeypatch, config_file, tmp_path):
+    state_path = tmp_path / "state.json"
+    save_state(str(state_path), CycleState(
+        lineage_name="l", case_name="branch.009", stage=Stage.MCB_ON,
+        branch_number=9, year=2054,
+    ))
+    pruned = []
+    monkeypatch.setattr(jobs, "prune_restart_dirs", lambda rest_dir: pruned.append(rest_dir) or [])
+    monkeypatch.setattr(jobs, "flip_mcb_off", lambda casedir: None)
+    monkeypatch.setattr(jobs, "resubmit_case", lambda casedir, stop_n: "33333")
+    monkeypatch.setattr(jobs, "submit_orchestrator_self", lambda *a, **k: None)
+
+    orch.run_cycle(str(state_path), config_file)
+
+    assert pruned == [f"{tmp_path}/scratch/archive/branch.009/rest"]
+
+
+def test_run_cycle_continues_when_pruning_restarts_fails(monkeypatch, config_file, state_file):
+    def failing_prune(rest_dir):
+        raise PermissionError(13, "Permission denied", rest_dir)
+    monkeypatch.setattr(jobs, "prune_restart_dirs", failing_prune)
+    monkeypatch.setattr(jobs, "build_climatology", lambda *a, **k: "/fake/climatology.nc")
+    monkeypatch.setattr(jobs, "run_check_warming",
+                         lambda *a, **k: {"year": 2054, "anomaly_c": 0.2, "warming": False})
+    monkeypatch.setattr(jobs, "resubmit_case", lambda casedir, stop_n: "22222")
+    submitted_self = []
+    monkeypatch.setattr(jobs, "submit_orchestrator_self", lambda *a, **k: submitted_self.append(True))
+
+    orch.run_cycle(state_file, config_file)
+
+    new_state = load_state(state_file)
+    assert new_state.stage == Stage.RUNNING
+    assert new_state.year == 2055
+    assert submitted_self == [True]
+
+
 def test_run_cycle_stops_and_marks_done_past_end_year(monkeypatch, config_file, tmp_path):
     state_path = tmp_path / "state.json"
     save_state(str(state_path), CycleState(
@@ -204,7 +264,8 @@ def test_run_cycle_does_nothing_for_terminal_states(monkeypatch, config_file, tm
     calls = []
     for name in ("build_climatology", "run_check_warming", "create_branch_case", "submit_case",
                  "resubmit_case", "flip_mcb_off",
-                 "configure_case_for_orchestration", "submit_orchestrator_self"):
+                 "configure_case_for_orchestration", "submit_orchestrator_self",
+                 "prune_restart_dirs"):
         monkeypatch.setattr(jobs, name,
                             lambda *a, _name=name, **k: calls.append(_name) or {})
 

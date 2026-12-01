@@ -302,7 +302,8 @@ These values are for the current deployment (`ens: "1091"` in
 
 Bootstrap writes the state file first, then forces the XML settings the
 pipeline requires onto the adopted case (`RESUBMIT=0`,
-`STOP_OPTION=nmonths`, `DOUT_S=TRUE`, `REST_OPTION=nmonths`, `REST_N=1`),
+`STOP_OPTION=nmonths`, `DOUT_S=TRUE`, `REST_OPTION=nmonths`, `REST_N=1`,
+`DOUT_S_SAVE_INTERIM_RESTART_FILES=TRUE`),
 sets `STOP_N=12` and `CONTINUE_RUN=TRUE`, runs `case.submit`, and queues
 the first orchestrator job dependent on that segment's archive job. It
 returns in a minute or two; from here, the chain runs itself as PBS jobs.

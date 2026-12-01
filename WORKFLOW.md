@@ -119,6 +119,13 @@ flowchart TD
     P --> Q[exit — no polling]
 ```
 
+Before step D, the orchestrator also prunes the archived restart sets
+(`archive/<case>/rest/`) of the case whose segment just finished. Every
+segment writes a restart set each month (`REST_N=1`, kept by
+`DOUT_S_SAVE_INTERIM_RESTART_FILES=TRUE`) so the June 1 branch point
+exists; afterwards only the June 1 and March 1 sets, plus the newest one,
+are kept. Pruning failures are logged and do not stop the cycle.
+
 The dependency is deliberately on the **archive** (`st_archive`) job, not
 the run job: `check_warming.py` reads from the archived output directory,
 so the next orchestrator invocation must not start until archiving has
