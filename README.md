@@ -127,7 +127,7 @@ rsync -av jabrzenski@derecho.hpc.ucar.edu:/glade/derecho/scratch/jabrzenski/nino
 
 ```matlab
 addpath plots
-plot_nino34_branches("nino34_plot_data", XLim=[2030 2060], OutFile="nino34.png")
+plot_nino34_branches("nino34_plot_data", OutFile="nino34.png")
 ```
 
 Each case gets its own color, dotted over its MCB period. A band in the

@@ -24,20 +24,21 @@ function varargout = plot_nino34_branches(dataDir, opts)
 %                 June-February period the parent and branch both ran;
 %                 "none" draws no bands
 %     Threshold - warming threshold in degrees C (default 1)
-%     XLim      - [firstYear lastYear], e.g. [2030 2060] (default: the data)
+%     XLim      - [firstYear lastYear] (default [2030 2060], whatever years
+%                 the runs cover; [] fits the axis to the data instead)
 %     YLim      - (default [-5 5])
 %     Title     - (default "Monthly Nino3.4 index, SSP3-7.0")
 %     OutFile   - also save the figure here, e.g. "nino34.png" or "nino34.pdf"
 %
 %   Example:
-%     plot_nino34_branches("nino34_plot_data", XLim=[2030 2060], OutFile="nino34.png")
+%     plot_nino34_branches("nino34_plot_data", OutFile="nino34.png")
 
 arguments
     dataDir (1,1) string
     opts.Lineages (1,:) string = string.empty(1, 0)
     opts.Highlight (1,1) string {mustBeMember(opts.Highlight, ["djf", "overlap", "none"])} = "djf"
     opts.Threshold (1,1) double {mustBePositive} = 1
-    opts.XLim double = []
+    opts.XLim double = [2030 2060]
     opts.YLim (1,2) double = [-5 5]
     opts.Title (1,1) string = "Monthly Nino3.4 index, SSP3-7.0"
     opts.OutFile string = string.empty
