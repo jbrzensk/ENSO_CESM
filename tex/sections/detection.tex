@@ -1,0 +1,87 @@
+\section{El Ni\~no detection}\label{sec:detection}
+
+\subsection{Index}
+
+The test uses the Ni\~no3.4 region \citep{trenberth1997definition}:
+5$^{\circ}$S--5$^{\circ}$N, 170$^{\circ}$W--120$^{\circ}$W, which is
+190$^{\circ}$E--240$^{\circ}$E in the model's 0--360$^{\circ}$ longitudes.
+A grid cell is in the box when its centre (\texttt{TLAT},
+\texttt{TLONG}) lies within these bounds, edges included. For a monthly
+sea surface temperature field $T_{i,m}$ on ocean grid cells $i$ in month
+$m$, the box mean is weighted by the cell area $a_i$ (\texttt{TAREA}):
+\begin{equation*}
+  \overline{T}_m = \frac{\sum_{i \in \text{box}} a_i\, T_{i,m}}
+                        {\sum_{i \in \text{box}} a_i}.
+\end{equation*}
+The anomaly of DJF season $Y$ is
+\begin{equation}\label{eq:anomaly}
+  A_Y \;=\; \frac{1}{3}\sum_{m \in \mathrm{DJF}(Y)} \overline{T}_m
+  \;-\; \frac{1}{90}\sum_{k=Y-30}^{Y-1}\;\sum_{m \in \mathrm{DJF}(k)}
+        \overline{T}^{\,\mathrm{LE}}_m ,
+\end{equation}
+where $\mathrm{DJF}(k)$ is December $k$, January $k{+}1$ and February
+$k{+}1$. The first term comes from the lineage's own run. The second is
+the baseline, taken from the CESM2-LE member the lineage started from
+($\overline{T}^{\,\mathrm{LE}}$). Every month carries equal weight on both
+sides. Season $Y$ is flagged as an El Ni\~no when $A_Y \ge 1.0\,^{\circ}$C,
+the configuration value \path{warming_threshold_c}. The seasonal window and
+the threshold are this workflow's choices. They are not the criterion
+\citet{trenberth1997definition} proposes, and both can be changed
+(Section~\ref{sec:adapting}).
+
+\subsection{The lineage's sea surface temperature}
+
+\texttt{check\_warming.py} reads the three POP monthly history files of
+season $Y$ from the finished case's short-term archive,
+\path{<scratchroot>/archive/<case>/ocn/hist/<case>.pop.h.YYYY-MM.nc}, for
+December $Y$, January $Y{+}1$ and February $Y{+}1$. These monthly files
+carry no two-dimensional \texttt{SST} variable, so the script uses the top
+level of the three-dimensional potential temperature \texttt{TEMP}. It
+prints one line of JSON, for example
+\texttt{\{"year": 2054, "anomaly\_c": 1.34, "warming": true\}}.
+A non-zero exit status means the test itself could not be done, for
+example because a file is missing. A season with no El Ni\~no is a normal,
+successful result.
+
+\subsection{The baseline}
+
+\texttt{build\_climatology.py} builds the baseline for season $Y$ from the
+CESM2-LE monthly \texttt{SST} time-series files of member
+\texttt{LE2-}\textit{ens}\texttt{.}\textit{ordinal} (forcing variant
+\texttt{smbb}). It averages the 90 monthly fields from December $Y{-}30$
+through February $Y$, which are the 30 DJF seasons before season $Y$, and
+writes the mean field in the same layout the anomaly calculation reads. The
+monthly fields may be spread over several of the archive's multi-year files.
+A month that is missing or appears twice is an error, never a silent gap.
+
+POP stamps each monthly mean at the \emph{end} of its averaging interval, so
+a November mean can carry a 1~December time stamp. Reading the month from
+\texttt{time} would therefore pick the wrong months. The script locates
+each month by the start of its \path{time_bound} interval, which always
+falls on the first day of the month actually averaged.
+
+The result is cached in \path{climatology_cache_dir} as
+\begin{center}
+  \path{nino34_climatology_DJF_<variant>_<member>_<Y>.nc}
+\end{center}
+and reused for as long as the file exists.
+Nothing detects a stale cache. If the baseline definition is changed, the
+cached files must be deleted by hand.
+
+\subsection{Why this baseline}
+
+The lineage cannot supply its own baseline. It starts in 2030 and so has no
+30-year history, and after its first branch its history includes MCB. The
+CESM2-LE member it started from runs under the same scenario forcing and
+was never seeded, so its record serves instead.
+
+The baseline moves with the season being tested, so it follows the forced
+warming of SSP3-7.0 rather than measuring every event against one fixed
+period. \citet{vanoldenborgh2021defining} discuss why a fixed baseline
+causes problems for El Ni\~no indices in a warming climate. A trailing
+baseline still lags the trend, though. The 30 seasons before $Y$ are
+centred 15.5 years before it, so under a linear trend of $r$\,$^{\circ}$C
+per year the baseline sits about $15.5\,r$ below the trend line at season
+$Y$. That bias makes anomalies warmer, and the 1.0\,$^{\circ}$C threshold is
+then easier to reach than it would be against a contemporaneous baseline
+(Section~\ref{sec:limitations}).

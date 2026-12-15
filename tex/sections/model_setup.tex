@@ -1,0 +1,78 @@
+\section{Model and simulation setup}\label{sec:setup}
+
+\paragraph{Model.}
+Simulations use the Community Earth System Model version~2
+\citep[CESM2;][]{danabasoglu2020cesm2}, release 2.1.5, with all components
+active. Cases are created and run with the Common Infrastructure for
+Modeling the Earth (CIME) tools distributed with CESM:
+\texttt{create\_newcase}, \texttt{xmlchange}, \texttt{case.setup},
+\texttt{preview\_namelists}, \texttt{case.build}, \texttt{case.submit}, and
+the short-term archiver \texttt{st\_archive}. These are documented in the
+CESM and CIME user guides (\url{https://www.cesm.ucar.edu/models/cesm2}).
+
+\paragraph{MCB switch.}
+The workflow needs two things from the model installation. The first is a
+CESM~2.1.5 source tree (configuration key \texttt{tagdir}) whose
+atmosphere model, CAM, accepts the namelist variable
+\path{MCB_seeding_amt}. The second is a directory of CAM source
+modifications (\texttt{srcdir}) that implement the perturbation; every case
+copies them into its \path{SourceMods/src.cam}. Seeding is on when a case's
+\path{user_nl_cam} sets \mbox{\texttt{MCB\_seeding\_amt = 1}} and off when it sets
+\mbox{\texttt{MCB\_seeding\_amt = 0}}. This report treats the perturbation itself as
+given and describes only how the workflow turns it on and off.
+
+\paragraph{Grid and scenario.}
+The resolution is \texttt{f09\_g17}: the nominal 1$^{\circ}$
+finite-volume atmosphere and land grid ($0.9^{\circ}\times1.25^{\circ}$)
+coupled to the nominal 1$^{\circ}$ \texttt{gx1v7} ocean and sea-ice grid.
+The component set is \texttt{BSSP370smbb}. It is the fully coupled
+configuration driven by the SSP3-7.0 scenario of ScenarioMIP
+\citep{oneill2016scenariomip}, with the smoothed biomass-burning emissions
+used for half of the CESM2 Large Ensemble \citep{rodgers2021ubiquity}.
+\citet{fasullo2022spurious} describe why those emissions were smoothed.
+
+\paragraph{Initial state.}
+Each lineage (Section~\ref{sec:design}) starts from one member of the CESM2
+Large Ensemble \citep[CESM2-LE;][]{rodgers2021ubiquity}. Member names have the
+form \texttt{LE2-}\textit{ens}\texttt{.}\textit{ordinal}; the lineage
+shown in Section~\ref{sec:tools} starts from \texttt{LE2-1091.005}. The
+ordinal cannot be derived from \textit{ens}; it
+has to be read from the archive. The lineage's first case is a CIME
+\emph{hybrid} run started on 2030-01-01 from that member's restart files in
+the public CESM2-LE restart archive on Derecho,
+\path{/glade/campaign/cgd/cesm/CESM2-LE/restarts/<member>/rest/<date>},
+with \path{RUN_REFDIR=cesm2_init}. Restart dates in that archive are
+irregular, so the start date must be one that exists there. Every later
+case in the lineage is a \emph{branch} run from one of the lineage's own
+archived restarts.
+
+\paragraph{ENSO in CESM2.}
+El Ni\~no--Southern Oscillation (ENSO) variability in CESM2 is documented by
+\citet{capotondi2020enso}.
+
+\paragraph{Computing.}
+The workflow was developed and run on NCAR's Derecho supercomputer
+\citep{cisl2023derecho}, whose jobs are scheduled by PBS. Table~\ref{tab:setup}
+lists the settings of the current deployment.
+
+\begin{table}[t]
+  \centering
+  \caption{Simulation settings of the current deployment
+    (\texttt{enso\_mcb\_config.yaml} and the case-creation scripts).}
+  \label{tab:setup}
+  \begin{tabular}{@{}ll@{}}
+    \toprule
+    Setting & Value \\
+    \midrule
+    Model & CESM 2.1.5 with MCB source modifications \\
+    Resolution & \texttt{f09\_g17} \\
+    Component set & \texttt{BSSP370smbb} (SSP3-7.0, smoothed biomass burning) \\
+    Initial state & CESM2-LE member restart, hybrid start 2030-01-01 \\
+    Lineage year & 1 March $Y$ to 1 March $Y{+}1$ (12 months) \\
+    MCB period & 1 June $Y$ to 1 March $Y{+}1$ (9 months) \\
+    Warming threshold & DJF Ni\~no3.4 anomaly $\ge 1.0\,^{\circ}$C \\
+    Baseline & 30 preceding DJF seasons of the same CESM2-LE member \\
+    Last lineage year & 2060 \\
+    \bottomrule
+  \end{tabular}
+\end{table}

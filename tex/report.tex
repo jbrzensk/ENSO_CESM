@@ -1,0 +1,78 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,calc,shapes.geometric}
+\usepackage[authoryear,round]{natbib}
+\usepackage{xcolor}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+
+\bibliographystyle{plainnat}
+
+\title{An automated, event-triggered branching workflow for\\
+  Marine Cloud Brightening experiments on El Ni\~no in CESM2}
+\author{Author One\\ \small Institution One
+  \and Author Two\\ \small Institution Two}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+  This report documents a workflow for studying Marine Cloud Brightening
+  (MCB) applied only while an El Ni\~no event is under way, in the Community
+  Earth System Model version~2 (CESM2). Such an experiment cannot be planned
+  in advance: events have to be found as the model runs, and the perturbed
+  run has to start from a restart written months before the event is
+  recognised. A lineage started from a CESM2 Large Ensemble member is run one
+  year at a time, from March to March. After each year a Python orchestrator
+  computes the December--February Ni\~no3.4 anomaly against a trailing
+  30-season baseline. If the anomaly reaches 1.0\,$^{\circ}$C, it creates a
+  branch case from that year's 1~June restart with MCB switched on for June
+  through February, then switches seeding off and lets the branch continue
+  as the lineage. Each PBS job submits its successor, so the chain runs
+  unattended. We describe the rationale, the software and how its parts call
+  one another, how to run and adapt it, how it was tested, and its
+  limitations.
+\end{abstract}
+
+\tableofcontents
+
+\input{sections/introduction}
+\input{sections/model_setup}
+\input{sections/experiment_design}
+\input{sections/detection}
+\input{sections/architecture}
+\input{sections/running}
+\input{sections/adapting}
+\input{sections/verification}
+\input{sections/tools}
+\input{sections/limitations}
+
+\section*{Code availability}
+\addcontentsline{toc}{section}{Code availability}
+
+The scripts described in this report, their tests, and the operator's
+runbook are available at \url{https://github.com/jbrzensk/ENSO_CESM}.
+
+\section*{Acknowledgments}
+\addcontentsline{toc}{section}{Acknowledgments}
+
+We would like to acknowledge high-performance computing support from the
+Derecho system \citep{cisl2023derecho} provided by the NSF National Center
+for Atmospheric Research (NCAR), sponsored by the National Science
+Foundation.
+
+\bibliography{references}
+
+\appendix
+\input{sections/appendix}
+
+\end{document}

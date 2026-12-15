@@ -1,0 +1,61 @@
+\begin{figure}[t]
+  \centering
+  \begin{tikzpicture}[x=0.56cm, y=1cm, font=\small,
+      arrow/.style={-{Stealth[length=2mm]}, thick}]
+
+    % parent case
+    \draw[fill=blue!15] (0,1.95) rectangle (12,2.35);
+    \node at (4.5,2.15) {parent case \texttt{branch.}$N$, MCB off};
+    \node[anchor=east, align=right, font=\footnotesize] at (-0.2,2.15) {parent};
+    \node[draw, diamond, fill=yellow!70, inner sep=1.6pt] (check) at (12,2.15) {};
+    \node[anchor=west, align=left, font=\footnotesize] at (12.4,2.15)
+      {DJF $Y$ test on 1 Mar $Y{+}1$:\\ anomaly $\ge 1.0\,^{\circ}$C, parent stops};
+
+    % branch case
+    \draw[fill=red!20, densely dashed] (3,0.85) rectangle (12,1.25);
+    \node at (7.5,1.05) {MCB on, \texttt{STOP\_N=9}};
+    \draw[fill=blue!15] (12,0.85) rectangle (24,1.25);
+    \node at (18,1.05) {MCB off, continues as the lineage};
+    \node[anchor=east, align=right, font=\footnotesize] at (-0.2,1.05)
+      {branch\\ \texttt{branch.}$N{+}1$};
+
+    % restart the branch starts from
+    \draw[arrow] (3,1.95) -- (3,1.25);
+    \node[anchor=west, font=\footnotesize] at (3.1,1.6) {restart $Y$-06-01};
+
+    % paired period
+    \draw[{Stealth[length=1.5mm]}-{Stealth[length=1.5mm]}] (3,0.62) -- (12,0.62);
+    \node[anchor=north, font=\footnotesize, inner sep=1pt] at (7.5,0.58)
+      {paired period: MCB is the only difference};
+
+    % DJF Y season, shaded across both cases (drawn over the bars)
+    \fill[orange, fill opacity=0.3] (9,0.8) rectangle (12,2.75);
+    \node[font=\footnotesize, anchor=south] at (10.5,2.75) {DJF $Y$};
+
+    % time axis
+    \draw[-{Stealth[length=2mm]}] (0,-0.05) -- (24.8,-0.05);
+    \foreach \m in {0,...,24} \draw (\m,-0.05) -- (\m,-0.13);
+    \foreach \m/\mon/\yr in {0/Mar/Y, 3/Jun/Y, 6/Sep/Y, 9/Dec/Y,
+                             12/Mar/Y{+}1, 15/Jun/Y{+}1, 18/Sep/Y{+}1,
+                             21/Dec/Y{+}1, 24/Mar/Y{+}2}
+      \node[anchor=north, align=center, font=\footnotesize] at (\m,-0.15)
+        {\mon\\ $\yr$};
+    \draw[thick] (0,-1.3) -- (12,-1.3);
+    \draw[thick] (0,-1.22) -- (0,-1.38);
+    \draw[thick] (12,-1.22) -- (12,-1.38);
+    \node[anchor=north, font=\footnotesize] at (6,-1.35) {lineage year $Y$};
+    \draw[thick] (12,-1.3) -- (24,-1.3);
+    \draw[thick] (24,-1.22) -- (24,-1.38);
+    \node[anchor=north, font=\footnotesize] at (18,-1.35) {lineage year $Y{+}1$};
+  \end{tikzpicture}
+  \caption{One branching cycle. The parent case runs lineage year $Y$, from
+    1~March $Y$ to 1~March $Y{+}1$. When it finishes, the workflow tests DJF
+    season $Y$ (shaded). If the Ni\~no3.4 anomaly is at least
+    1.0\,$^{\circ}$C, it creates a branch case from the parent's 1~June $Y$
+    restart, runs it with MCB on for nine months (dashed), then turns MCB
+    off and resubmits the same case for lineage year $Y{+}1$. The parent is
+    not run beyond 1~March $Y{+}1$, so the paired comparison covers June $Y$
+    to February $Y{+}1$ only. Without an El Ni\~no, the parent itself
+    continues into lineage year $Y{+}1$.}
+  \label{fig:timeline}
+\end{figure}
