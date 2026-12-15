@@ -57,7 +57,7 @@ logic can be exercised without creating or building a real case.
 
 ## Check for Possible El Nino Years
 
-The scan_warming_years.py script will find possible El Nino years in the CESM2 dataset.
+The scan_warming_years.py script previews a CESM2-LE member's El Nino seasons before you pick a start year. It is run by hand; the automated cycle does not call it.
 
 ```bash
 python3 scan_warming_years.py \
@@ -66,35 +66,7 @@ python3 scan_warming_years.py \
 >     --start-year 2016 --end-year 2060 --threshold 1.0
 ```
 
-and some example output:
-
-```bash
-2016: anomaly=-0.465C
-2017: anomaly=-0.864C
-2018: anomaly=+1.259C <-- WARMING
-2019: anomaly=+0.757C
-2020: anomaly=-0.955C
-2021: anomaly=+0.226C
-2022: anomaly=-0.004C
-2023: anomaly=+2.221C <-- WARMING
-2024: anomaly=+1.918C <-- WARMING
-2025: anomaly=-2.228C
-2026: anomaly=-0.986C
-2027: anomaly=+1.772C <-- WARMING
-2028: anomaly=+0.202C
-2029: anomaly=-0.848C
-2030: anomaly=+0.656C
-2031: anomaly=+0.674C
-2032: anomaly=-0.018C
-2033: anomaly=+1.603C <-- WARMING
-2034: anomaly=+0.719C
-2035: anomaly=+1.942C <-- WARMING
-2036: anomaly=-0.616C
-2037: anomaly=+0.364C
-2038: anomaly=+1.397C <-- WARMING
-2039: anomaly=+0.261C
-2040: anomaly=+1.307C <-- WARMING
-```
+Each output line is one DJF season (December Y to February Y+1), checked exactly as the pipeline's warming check does: the season's Niño3.4 anomaly against the mean of the 30 DJF seasons before it, flagged `<-- WARMING` at or above the threshold. The example output that used to be here came from an earlier version that compared June SST instead; regenerate it on Derecho if you want an example.
 
 ## Plotting each lineage's Niño3.4 index
 
