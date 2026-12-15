@@ -1,0 +1,113 @@
+\begin{figure}[tbp]
+  \centering
+  \begin{tikzpicture}[x=1cm, y=1cm,
+      box/.style={draw, font=\scriptsize, align=center, text width=2.75cm,
+                  inner sep=2pt, minimum height=0.8cm},
+      pymod/.style={box, fill=green!12},
+      prog/.style={box, fill=blue!10},
+      job/.style={box, fill=orange!25},
+      file/.style={box, fill=gray!15, rounded corners=5pt},
+      imp/.style={-{Stealth[length=2mm]}, thick},
+      run/.style={-{Stealth[length=2mm]}, thick, dashed},
+      io/.style={-{Stealth[length=2mm]}, thick, densely dotted},
+      lab/.style={font=\tiny, fill=white, inner sep=1pt, align=center}]
+
+    % row 0
+    \node[file] (yaml) at (1.55,0) {\texttt{enso\_mcb\_\allowbreak config.yaml}};
+    \node[prog] (wrap) at (4.9,0)
+      {\texttt{orchestrator\_\allowbreak wrapper.sh}\\ PBS job script};
+
+    % row 1
+    \node[pymod] (cfg) at (1.55,-1.6) {\texttt{enso\_mcb\_\allowbreak config.py}};
+    \node[pymod] (orch) at (4.9,-1.6) {\texttt{enso\_mcb\_\allowbreak orchestrator.py}};
+    \node[pymod] (state) at (8.25,-1.6) {\texttt{enso\_mcb\_\allowbreak state.py}};
+    \node[file] (json) at (11.6,-1.6) {state JSON\\ \texttt{state/\allowbreak <lineage>.json}};
+
+    % row 2
+    \node[pymod] (dec) at (1.55,-3.2) {\texttt{enso\_mcb\_\allowbreak decision.py}};
+    \node[pymod] (jobs) at (4.9,-3.2) {\texttt{enso\_mcb\_\allowbreak jobs.py}};
+    \node[prog, text width=3.3cm] (cime) at (10.5,-2.95)
+      {CIME: \texttt{create\_newcase}, \texttt{xmlchange},
+       \texttt{case.setup}, \texttt{preview\_\allowbreak namelists},
+       \texttt{case.build}};
+
+    % row 3: programs enso_mcb_jobs.py launches
+    \node[prog] (clim) at (1.55,-5.25) {\texttt{build\_\allowbreak climatology.py}};
+    \node[prog] (check) at (4.9,-5.25) {\texttt{check\_warming.py}};
+    \node[prog] (branch) at (8.25,-5.25) {\texttt{create\_branch\_\allowbreak case.sh}};
+    \node[prog] (submit) at (11.6,-5.25) {CIME \texttt{case.submit}};
+    \node[prog] (qsub) at (14.95,-5.25)
+      {\texttt{qsub -W}\\ \texttt{depend=afterok:}\\ \texttt{<st\_archive id>}};
+
+    % row 4
+    \node[file] (sst) at (1.55,-7.05) {CESM2-LE monthly\\ SST time series};
+    \node[file] (cache) at (4.9,-7.05) {DJF baseline cache\\ (one file per season)};
+    \node[file] (pop) at (8.25,-7.05) {POP monthly history\\ \texttt{archive/\allowbreak <case>/\allowbreak ocn/hist}};
+    \node[file] (rest) at (11.6,-7.05) {restart sets\\ \texttt{archive/\allowbreak <case>/rest}};
+    \node[job] (runjob) at (14.95,-7.05) {CESM run job\\ (\texttt{case.run})};
+
+    % row 5
+    \node[job] (arch) at (14.95,-8.65) {short-term archive job\\ (\texttt{case.st\_archive})};
+
+    % Python imports
+    \draw[imp] (orch) -- (cfg);
+    \draw[imp] (orch) -- (state);
+    \draw[imp] (orch) -- (dec);
+    \draw[imp] (orch) -- (jobs);
+
+    % programs and jobs launched
+    \draw[run] (wrap) -- node[lab, right=2pt] {ENSO\_Control\\ Python} (orch);
+    \draw[run] (jobs) -- node[lab, above=1pt] {\texttt{xmlchange},\\
+      \texttt{preview\_namelists}} (cime);
+    \draw[thick, dashed] (jobs.south) -- (4.9,-4.35);
+    \draw[thick, dashed] (1.55,-4.35) -- (14.95,-4.35);
+    \foreach \n in {clim, check, branch, submit, qsub}
+      \draw[run] (\n.north |- 0,-4.35) -- (\n.north);
+    \node[lab, anchor=west] at (4.95,-4.1) {subprocesses};
+    \draw[run] (branch) -- (cime);
+    \draw[run] (submit) -- (runjob);
+    \draw[run] (runjob) -- node[lab, right=2pt] {then} (arch);
+    \draw[run] ($(qsub.north)+(0.95,0)$) -- (15.9,0)
+      -- node[lab, above=1pt] {next orchestrator job, held until the archive job succeeds}
+      (wrap.east);
+
+    % files read and written
+    \draw[io] (yaml) -- (cfg);
+    \draw[io, {Stealth[length=2mm]}-{Stealth[length=2mm]}] (state) -- (json);
+    \draw[io] (sst) -- (clim);
+    \draw[io] (clim) -- (cache);
+    \draw[io] (cache) -- (check);
+    \draw[io] (pop) -- (check);
+    \draw[io] (rest) -- node[lab] {copies the\\ $Y$-06-01 set} (branch);
+    \draw[io] (arch) -- (pop);
+    \draw[io] (arch) -- (rest);
+
+    % legend
+    \begin{scope}[shift={(0.2,-8.15)}]
+      \draw[imp] (0,0) -- (0.9,0) node[right, font=\scriptsize] {Python import};
+      \draw[run] (0,-0.4) -- (0.9,-0.4)
+        node[right, font=\scriptsize] {launches a program or job};
+      \draw[io] (0,-0.8) -- (0.9,-0.8)
+        node[right, font=\scriptsize] {reads or writes a file};
+      \node[pymod, text width=2.2cm, minimum height=0.45cm, anchor=west]
+        at (4.85,0) {Python module};
+      \node[prog, text width=2.2cm, minimum height=0.45cm, anchor=west]
+        at (4.85,-0.65) {script or program};
+      \node[job, text width=2.2cm, minimum height=0.45cm, anchor=west]
+        at (7.4,0) {PBS job};
+      \node[file, text width=2.2cm, minimum height=0.45cm, anchor=west]
+        at (7.4,-0.65) {file or directory};
+    \end{scope}
+  \end{tikzpicture}
+  \caption{What runs during one automated cycle, and how each part starts the
+    next. A PBS job runs \texttt{orchestrator\_wrapper.sh}, which starts the
+    orchestrator. The orchestrator imports four modules (solid arrows), and
+    \texttt{enso\_mcb\_jobs.py} launches every external program (dashed
+    arrows). On an El Ni\~no cycle \texttt{create\_branch\_case.sh} creates
+    and builds the branch case; otherwise the existing case is resubmitted.
+    \texttt{case.submit} queues the CESM run and its short-term archive
+    job. The cycle closes with \texttt{qsub}, which queues the next
+    orchestrator job to start only after that archive job succeeds. Dotted
+    arrows show the files each step reads or writes.}
+  \label{fig:callgraph}
+\end{figure}

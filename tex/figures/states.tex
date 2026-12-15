@@ -1,0 +1,36 @@
+\begin{figure}[tbp]
+  \centering
+  \begin{tikzpicture}[x=1cm, y=1cm,
+      stage/.style={draw, rounded corners=6pt, thick, font=\small\ttfamily,
+                    minimum width=2.2cm, minimum height=0.9cm},
+      terminal/.style={stage, double, fill=gray!12},
+      tr/.style={-{Stealth[length=2.2mm]}, thick},
+      lab/.style={font=\scriptsize, align=center}]
+    \node[stage, fill=blue!12] (run) at (0,0) {RUNNING};
+    \node[stage, fill=red!15] (mcb) at (8,0) {MCB\_ON};
+    \node[terminal] (done) at (4,-3.2) {DONE};
+    \node[terminal] (failed) at (4,3.2) {FAILED};
+    \fill (-1.8,1.6) circle (3pt);
+
+    \draw[tr] (-1.8,1.6) -- node[lab, left=2pt] {bootstrap} (run.north west);
+    \draw[tr] (run) edge[out=200, in=160, looseness=6]
+      node[lab, left=1pt] {no DJF warming:\\ resubmit Mar--Mar,\\
+        \texttt{STOP\_N=12},\\ year $Y{+}1$} (run);
+    \draw[tr] ([yshift=0.2cm]run.east) --
+      node[lab, above] {DJF warming:\\ branch from $Y$-06-01,\\
+        Jun--Feb, seeding on} ([yshift=0.2cm]mcb.west);
+    \draw[tr] ([yshift=-0.2cm]mcb.west) --
+      node[lab, below] {flip seeding off:\\ resubmit Mar--Mar,\\
+        \texttt{STOP\_N=12}, year $Y{+}1$} ([yshift=-0.2cm]run.east);
+    \draw[tr] (run.north) |- node[lab, pos=0.25, left] {any step raises} (failed.west);
+    \draw[tr] (mcb.north) |- node[lab, pos=0.25, right] {any step raises} (failed.east);
+    \draw[tr] (run.south) |- node[lab, pos=0.25, left] {no DJF warming and\\ $Y{+}1 >$ \texttt{end\_year}} (done.west);
+    \draw[tr] (mcb.south) |- node[lab, pos=0.25, right] {$Y{+}1 >$ \texttt{end\_year}} (done.east);
+  \end{tikzpicture}
+  \caption{The stages of a lineage, as recorded in its state file. Each
+    orchestrator job makes exactly one transition. \texttt{FAILED} is
+    written only when the orchestrator's own code raises an exception; a
+    CESM job that fails leaves the stage unchanged
+    (Section~\ref{sec:failures}).}
+  \label{fig:states}
+\end{figure}
