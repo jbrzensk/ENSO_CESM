@@ -22,6 +22,7 @@ cycle, the warming check, and how each piece fits together (with diagrams).
 | `enso_mcb_state.py` | Lineage state (`CycleState`, `Stage`) and its JSON persistence. |
 | `enso_mcb_config.py`, `enso_mcb_config.yaml` | Config loading/validation and this deployment's fixed settings. |
 | `check_warming.py` | Computes the Niño3.4 SST anomaly and compares it to the warming threshold. |
+| `check_cooling.py` | La Niña counterpart of `check_warming.py`: same anomaly, flags a season at or below −1.0 °C. Run by hand; the cycle does not call it. |
 | `build_climatology.py` | Builds/caches the rolling 30-season DJF Niño3.4 climatology baseline. |
 | `create_branch_case.sh` | Parameterized CESM branch-case creator, called by the orchestrator (`DRY_RUN=1` supported). |
 | `create_ENSO_controller_case.sh` | Creates a lineage's first case by hand: a hybrid start from a CESM2-LE member, with MCB seeding off. |
