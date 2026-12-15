@@ -1,3 +1,6 @@
+import os
+
+import netCDF4
 import pytest
 
 from build_climatology import build_climatology
@@ -112,3 +115,51 @@ def test_scan_ignores_climatology_cached_by_the_june_version(tmp_path):
     [result] = scan(str(sst_dir), MEMBER, VARIANT, 2040, 2040, 1.0, str(cache_dir))
 
     assert result["anomaly_c"] == pytest.approx(1.5)
+
+
+def test_another_scan_holding_files_in_the_shared_cache_does_not_break_this_one(tmp_path):
+    """Two scans of one member share the cache directory, so one may have a
+    season's working files open while the other reaches that season. HDF5
+    will not create a file another handle has open (netCDF reports it as
+    PermissionError), so a scan must not create its working files under names
+    another scan also uses. Here those files are held open, as an earlier
+    version of this tool, running at the same time, would hold them."""
+    sst_dir = tmp_path / "sst"
+    sst_dir.mkdir()
+    write_member_file(sst_dir, 2000, 50, flat_with_warm_season(2040, 28.5))
+    cache_dir = tmp_path / "cache"
+    cache_dir.mkdir()
+    held = []
+    for name in [f"actual_DJF_{VARIANT}_{MEMBER}_2040.nc",
+                 f"nino34_climatology_DJF_{VARIANT}_{MEMBER}_2040.nc.tmp"]:
+        make_synthetic_history_file(cache_dir / name, 0.0, 0.0)
+        held.append(netCDF4.Dataset(cache_dir / name))
+    try:
+        [result] = scan(str(sst_dir), MEMBER, VARIANT, 2040, 2040, 1.0, str(cache_dir))
+    finally:
+        for ds in held:
+            ds.close()
+
+    assert "error" not in result
+    assert result["anomaly_c"] == pytest.approx(1.5)
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root can read a file with no permissions")
+def test_scan_reports_a_season_it_cannot_read_and_carries_on(tmp_path):
+    sst_dir = tmp_path / "sst"
+    sst_dir.mkdir()
+    write_member_file(sst_dir, 2000, 50, flat_with_warm_season(2040, 28.5))
+    cache_dir = tmp_path / "cache"
+    cache_dir.mkdir()
+    unreadable = cache_dir / f"nino34_climatology_DJF_{VARIANT}_{MEMBER}_2040.nc"
+    make_synthetic_history_file(unreadable, 0.0, 0.0)
+    unreadable.chmod(0)
+    try:
+        results = results_by_year(
+            scan(str(sst_dir), MEMBER, VARIANT, 2039, 2041, 1.0, str(cache_dir)))
+    finally:
+        unreadable.chmod(0o644)
+
+    assert "Permission denied" in results[2040]["error"]
+    assert results[2039]["anomaly_c"] == pytest.approx(0.0)
+    assert results[2041]["anomaly_c"] == pytest.approx(-0.05)

@@ -123,12 +123,20 @@ def scan(sst_dir: str, member: str, variant: str, start_year: int, end_year: int
         # climatology cached by the earlier June version is never reused.
         climatology_path = os.path.join(
             cache_dir, f"nino34_climatology_DJF_{variant}_{member}_{year}.nc")
-        actual_path = os.path.join(cache_dir, f"actual_DJF_{variant}_{member}_{year}.nc")
         try:
-            if not os.path.exists(climatology_path):
-                build_climatology(sst_dir, member, variant, year, climatology_path)
-            extract_djf_file(sst_dir, member, variant, year, actual_path)
-            sst_value = compute_nino34_sst(actual_path)
+            # Working files go in a directory private to this run. Another
+            # scan sharing the cache may have a file open under a shared name,
+            # and HDF5 will not create a file another handle has open (netCDF
+            # reports that as PermissionError). A finished climatology is
+            # moved into the cache in one atomic step.
+            with tempfile.TemporaryDirectory(dir=cache_dir, prefix="scan_") as work_dir:
+                if not os.path.exists(climatology_path):
+                    built_path = os.path.join(work_dir, "climatology.nc")
+                    build_climatology(sst_dir, member, variant, year, built_path)
+                    os.replace(built_path, climatology_path)
+                actual_path = os.path.join(work_dir, "actual_DJF.nc")
+                extract_djf_file(sst_dir, member, variant, year, actual_path)
+                sst_value = compute_nino34_sst(actual_path)
             climatology_value = compute_nino34_sst(climatology_path)
             anomaly_c = compute_anomaly(sst_value, climatology_value)
             results.append({
@@ -136,11 +144,9 @@ def scan(sst_dir: str, member: str, variant: str, start_year: int, end_year: int
                 "anomaly_c": round(anomaly_c, 3),
                 "warming": is_warming(anomaly_c, threshold),
             })
-        except ValueError as exc:
+        except (ValueError, OSError) as exc:
+            # One season that cannot be read is reported, and the scan goes on.
             results.append({"year": year, "error": str(exc)})
-        finally:
-            if os.path.exists(actual_path):
-                os.remove(actual_path)
     return results
 
 
