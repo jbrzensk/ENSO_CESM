@@ -63,10 +63,16 @@ waits until every job the case queued has finished. As configured, the case
 ends on 2030-09-01. These runs use CIME's default restart settings, so the
 archive holds a restart set only at the end of each two-month segment
 (1~March, 1~May, 1~July and 1~September 2030) and has no 1~June restart.
-The case also keeps \path{JOB_WALLCLOCK_TIME=1:15:00}, chosen for
-two-month segments. Bootstrap changes the restart settings but not the wall
-time, so check that it is long enough for the bootstrap segment and the
-12-month segments after it.
+The case also keeps \path{JOB_WALLCLOCK_TIME=1:15:00}, set for two-month
+segments, and bootstrap does not change it. On Derecho one model year of
+this configuration takes about 60.5 minutes, so 1:15:00 covers the
+12-month segments of the cycle but not the 18-month bootstrap segment below
+(about 91 minutes). Raise it in the case directory before bootstrap:
+{\small
+\begin{verbatim}
+./xmlchange JOB_WALLCLOCK_TIME=2:00:00 --subgroup case.run
+\end{verbatim}
+}
 
 \subsection{Bootstrapping the lineage}
 
@@ -96,11 +102,13 @@ conditions fix the arguments.
 The case above stopped on 2030-09-01 and has no 1~June 2030 restart. The
 example therefore uses \texttt{-{}-start-year 2031 -{}-stop-n 18}. Its first segment
 runs to 2032-03-01 and writes a 1~June 2031 restart, and DJF 2031 is the
-first season tested. \texttt{-{}-start-year 2030 -{}-stop-n 6} would also
+first season tested. It needs the longer wall time set above. \texttt{-{}-start-year 2030 -{}-stop-n 6} would also
 end on 1~March, but a warm DJF 2030 would then stop the lineage with
 \texttt{FAILED}, because the branch would find no restart to start from.
 To test DJF 2030 instead, set the three restart settings of
 Section~\ref{sec:restarts} on the first case before its first run.
+Bootstrap can then use \texttt{-{}-start-year 2030 -{}-stop-n 6}, a
+six-month segment within the 1:15:00 wall time.
 \texttt{-{}-branch-number} is the number at the end of the adopted case's
 name; the lineage's first MCB branch gets that number plus one.
 
