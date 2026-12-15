@@ -6,8 +6,8 @@ in DJF and, when detected, automatically goes back to that year's June
 restart and branches off a new case with MCB seeding turned on for June
 through February (JJASONDJF), then returns to the normal March-to-March
 year-by-year run. It runs unattended on the HPC system (Derecho) as a
-self-chaining sequence of PBS jobs, for the life of the experiment (through
-2100 by default).
+self-chaining sequence of PBS jobs, until the last lineage year set by
+`end_year` in `enso_mcb_config.yaml` (2060 in the current configuration).
 
 See [WORKFLOW.md](WORKFLOW.md) for the full explanation of the experiment
 cycle, the warming check, and how each piece fits together (with diagrams).
@@ -24,12 +24,13 @@ cycle, the warming check, and how each piece fits together (with diagrams).
 | `check_warming.py` | Computes the Niño3.4 SST anomaly and compares it to the warming threshold. |
 | `build_climatology.py` | Builds/caches the rolling 30-season DJF Niño3.4 climatology baseline. |
 | `create_branch_case.sh` | Parameterized CESM branch-case creator, called by the orchestrator (`DRY_RUN=1` supported). |
-| `create_ENSO_controller_case.sh` | Original hand-edited script; still used manually for a lineage's first case. |
+| `create_ENSO_controller_case.sh` | Creates a lineage's first case by hand: a hybrid start from a CESM2-LE member, with MCB seeding off. |
 | `orchestrator_wrapper.sh` | The PBS script actually submitted to the scheduler. |
 | `extract_nino34_plot_data.py` | Run on Derecho: extracts each lineage's monthly Niño3.4 index into small CSV files for plotting. |
 | `plots/plot_nino34_branches.m` | Run locally in MATLAB: plots those CSV files, one panel per lineage (see `plots/Example_plot_ENSO.jpeg`). |
 | `docs/RUNBOOK.md` | Operator's guide: pre-flight checklist, bootstrapping, monitoring, failure recovery. |
-| `docs/superpowers/specs/` | Original design spec and implementation plan. |
+| `docs/superpowers/` | Design specs and implementation plans. The original automation spec describes a June warming check that has since been replaced by the DJF check. |
+| `tex/` | LaTeX technical report: rationale, workflow and call graph. Build with `cd tex && latexmk -pdf report.tex`. |
 | `tests/` | Pytest suite — decision logic, orchestrator cycles, and shell-script behavior, all without touching PBS or `/glade`. |
 
 ## Quickstart
@@ -57,44 +58,16 @@ logic can be exercised without creating or building a real case.
 
 ## Check for Possible El Nino Years
 
-The scan_warming_years.py script will find possible El Nino years in the CESM2 dataset.
+The scan_warming_years.py script previews a CESM2-LE member's El Nino seasons before you pick a start year. It is run by hand; the automated cycle does not call it.
 
 ```bash
 python3 scan_warming_years.py \
->     --sst-dir /glade/campaign/collections/gdex/data/d651056/CESM2-LE/ocn/proc/tseries/month_1/SST \
->     --member LE2-1091.005 --forcing-variant smbb \
->     --start-year 2016 --end-year 2060 --threshold 1.0
+    --sst-dir /glade/campaign/collections/gdex/data/d651056/CESM2-LE/ocn/proc/tseries/month_1/SST \
+    --member LE2-1091.005 --forcing-variant smbb \
+    --start-year 2016 --end-year 2060 --threshold 1.0
 ```
 
-and some example output:
-
-```bash
-2016: anomaly=-0.465C
-2017: anomaly=-0.864C
-2018: anomaly=+1.259C <-- WARMING
-2019: anomaly=+0.757C
-2020: anomaly=-0.955C
-2021: anomaly=+0.226C
-2022: anomaly=-0.004C
-2023: anomaly=+2.221C <-- WARMING
-2024: anomaly=+1.918C <-- WARMING
-2025: anomaly=-2.228C
-2026: anomaly=-0.986C
-2027: anomaly=+1.772C <-- WARMING
-2028: anomaly=+0.202C
-2029: anomaly=-0.848C
-2030: anomaly=+0.656C
-2031: anomaly=+0.674C
-2032: anomaly=-0.018C
-2033: anomaly=+1.603C <-- WARMING
-2034: anomaly=+0.719C
-2035: anomaly=+1.942C <-- WARMING
-2036: anomaly=-0.616C
-2037: anomaly=+0.364C
-2038: anomaly=+1.397C <-- WARMING
-2039: anomaly=+0.261C
-2040: anomaly=+1.307C <-- WARMING
-```
+Each output line is one DJF season (December Y to February Y+1), checked exactly as the pipeline's warming check does: the season's Niño3.4 anomaly against the mean of the 30 DJF seasons before it. A line reads `Y (Dec Y-Feb Y+1): anomaly=<value>C`, with `<-- WARMING` added when the anomaly is at or above the threshold, and the results follow as JSON. A season with a missing month is reported as an error, not as a partial mean.
 
 ## Plotting each lineage's Niño3.4 index
 
@@ -127,7 +100,7 @@ rsync -av jabrzenski@derecho.hpc.ucar.edu:/glade/derecho/scratch/jabrzenski/nino
 
 ```matlab
 addpath plots
-plot_nino34_branches("nino34_plot_data", XLim=[2030 2060], OutFile="nino34.png")
+plot_nino34_branches("nino34_plot_data", OutFile="nino34.png")
 ```
 
 Each case gets its own color, dotted over its MCB period. A band in the
@@ -137,18 +110,28 @@ instead). See `help plot_nino34_branches` for the other options.
 
 ## Status
 
-This automation has not yet run a real production cycle on Derecho. Several
-integration points are explicitly unverified against the real system —
-`case.submit`'s job-ID output format, POP history file naming, and real
-`case.build` timing — and must be confirmed before the first bootstrap.
-See the **pre-flight checklist** at
-the top of [docs/RUNBOOK.md](docs/RUNBOOK.md#pre-flight-checklist-do-this-once-before-the-first-bootstrap)
-before relying on this for a real experiment.
+The cycle has run on Derecho. Lineage `enso_mcb_1091r`, started from
+CESM2-LE member `LE2-1091.005`, ran from January 2030 to February 2060 in
+twelve cases: an unseeded first case and eleven MCB branches, one for each
+warm DJF season between 2031 and 2058 (Figure 5 of the report in `tex/`).
+
+The points the test suite cannot reach were confirmed on Derecho, and the
+**pre-flight checklist** in
+[docs/RUNBOOK.md](docs/RUNBOOK.md#pre-flight-checklist-do-this-once-before-the-first-bootstrap)
+records each one with its date: `case.submit`'s job-ID output, POP history
+file naming and variables, and `case.build` timing. A model year of this
+configuration takes about 60.5 minutes on Derecho. On another system, or
+with another compset or resolution, work through the checklist again before
+the first bootstrap.
 
 ## Further reading
 
 - [WORKFLOW.md](WORKFLOW.md) — how the automation works, with diagrams.
 - [docs/RUNBOOK.md](docs/RUNBOOK.md) — how to operate it: bootstrapping a
   lineage, monitoring, and recovering from failures.
+- [tex/](tex/) — the technical report: rationale, experiment design,
+  software architecture, and how to run and adapt the workflow. Build it
+  with `cd tex && latexmk -pdf report.tex`.
 - [docs/superpowers/specs/2026-08-17-enso-mcb-automation-design.md](docs/superpowers/specs/2026-08-17-enso-mcb-automation-design.md) —
-  the original design rationale.
+  the original design rationale. Its June warming check has since been
+  replaced by the DJF check.

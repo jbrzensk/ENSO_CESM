@@ -1,0 +1,83 @@
+\begin{figure}[tbp]
+  \centering
+  \begin{tikzpicture}[x=1cm, y=1cm,
+      box/.style={draw, font=\scriptsize, align=center, text width=2.75cm,
+                  inner sep=2pt, minimum height=0.8cm},
+      pymod/.style={box, fill=green!12},
+      prog/.style={box, fill=blue!10},
+      file/.style={box, fill=gray!15, rounded corners=5pt},
+      imp/.style={-{Stealth[length=2mm]}, thick},
+      run/.style={-{Stealth[length=2mm]}, thick, dashed},
+      io/.style={-{Stealth[length=2mm]}, thick, densely dotted},
+      lab/.style={font=\tiny, fill=white, inner sep=1pt, align=center}]
+
+    % starting a lineage
+    \node[prog] (ctrl) at (1.55,0)
+      {\texttt{create\_ENSO\_\allowbreak controller\_case.sh}\\ (by hand)};
+    \node[file, text width=3.2cm] (case0) at (5.6,0)
+      {first case \texttt{branch.000},\\ hybrid start, unseeded};
+    \node[prog] (boot) at (9.9,0)
+      {\texttt{enso\_mcb\_\allowbreak orchestrator.py}\\ \texttt{-{}-bootstrap}};
+    \node[box, dashed] (cycle) at (14.2,0)
+      {automated cycle\\ (Figure~\ref{fig:callgraph})};
+    \draw[io] (ctrl) -- node[lab, above=1pt] {creates} (case0);
+    \draw[run] (boot) -- node[lab, above=1pt] {\texttt{xmlchange},\\
+      \texttt{case.submit}} (case0);
+    \draw[run] (boot) -- node[lab, above=1pt] {\texttt{qsub}} (cycle);
+    \node[lab, anchor=north, fill=none] at (5.6,-0.55)
+      {built and run once by hand\\ before bootstrap};
+
+    % previewing a member
+    \node[prog] (scan) at (6.6,-2.0)
+      {\texttt{scan\_warming\_\allowbreak years.py}\\ (by hand)};
+
+    % shared code
+    \node[file] (sst) at (1.55,-3.6) {CESM2-LE monthly\\ SST time series};
+    \node[prog] (build) at (4.9,-3.6) {\texttt{build\_\allowbreak climatology.py}};
+    \node[prog] (check) at (8.25,-3.6) {\texttt{check\_warming.py}};
+
+    % plotting a lineage
+    \node[file] (lin) at (1.55,-5.2)
+      {lineage output: state file, \texttt{env\_run.xml}, \texttt{user\_nl\_cam},
+       POP history};
+    \node[prog] (extract) at (6.6,-5.2)
+      {\texttt{extract\_nino34\_\allowbreak plot\_data.py}\\ (on Derecho)};
+    \node[pymod] (mods) at (11.6,-5.2)
+      {\texttt{enso\_mcb\_\allowbreak config.py},
+       \texttt{enso\_mcb\_\allowbreak state.py},
+       \texttt{enso\_mcb\_\allowbreak decision.py}};
+    \node[file] (csv) at (6.6,-6.9) {three CSV files\\ per lineage};
+    \node[prog] (plot) at (11.1,-6.9)
+      {\texttt{plot\_nino34\_\allowbreak branches.m}\\ (MATLAB, local)};
+    \node[file] (fig) at (14.8,-6.9) {figure\\ (PNG or PDF)};
+
+    \draw[imp] (scan) -- (build);
+    \draw[imp] (scan) -- (check);
+    \draw[io] (sst) -- (build);
+    \draw[imp] (extract) -- (build);
+    \draw[imp] (extract) -- (check);
+    \draw[imp] (extract) -- (mods);
+    \draw[io] (lin) -- (extract);
+    \draw[io] (extract) -- (csv);
+    \draw[io] (csv) -- node[lab, below=2pt, fill=none] {copied to a\\ local machine} (plot);
+    \draw[io] (plot) -- (fig);
+
+    % legend
+    \begin{scope}[shift={(10.6,-2.1)}]
+      \draw[imp] (0,0) -- (0.9,0) node[right, font=\scriptsize] {Python import};
+      \draw[run] (0,-0.4) -- (0.9,-0.4)
+        node[right, font=\scriptsize] {launches a program or job};
+      \draw[io] (0,-0.8) -- (0.9,-0.8)
+        node[right, font=\scriptsize] {reads or writes a file};
+    \end{scope}
+  \end{tikzpicture}
+  \caption{The programs run by hand. \texttt{create\_ENSO\_controller\_case.sh}
+    makes a lineage's first case, which the orchestrator's bootstrap mode
+    adopts. \texttt{scan\_warming\_years.py} previews which DJF seasons of a
+    CESM2-LE member would pass the El Ni\~no test.
+    \texttt{extract\_nino34\_plot\_data.py} collects a lineage's monthly
+    Ni\~no3.4 index for \texttt{plot\_nino34\_branches.m}. Both Python tools
+    import the same code the automated cycle runs. Arrow styles are as in
+    Figure~\ref{fig:callgraph}.}
+  \label{fig:tools}
+\end{figure}

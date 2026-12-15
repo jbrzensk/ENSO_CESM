@@ -1,0 +1,52 @@
+\section{Introduction and motivation}\label{sec:intro}
+
+Marine Cloud Brightening (MCB) is a proposed climate intervention in which
+sea-salt particles are added to marine low clouds to make them more
+reflective \citep{latham1990control,latham2012marine}. Climate models
+represent it by perturbing the clouds of chosen ocean regions, for example
+by raising their cloud droplet number \citep{rasch2009geoengineering}, and a
+recent protocol sets out common MCB experiments for comparing models
+\citep{rasch2024protocol}.
+
+The workflow described here supports a different kind of experiment: MCB
+applied \emph{conditionally}, only while an El Ni\~no event is developing
+and peaking, in a fully coupled model that generates its own events. For
+each event, two runs start from the same model state. One continues
+unperturbed; the other has MCB switched on from June through the following
+February. Over those nine months the two runs differ only in the MCB
+switch, so their difference is the effect of the intervention on that
+particular event.
+
+Such an experiment cannot be laid out in advance, for two reasons.
+\begin{enumerate}
+  \item A free-running coupled model's El Ni\~no events are not known
+    before the model produces them, so the intervention periods cannot be
+    scheduled; they have to be found in the output as the run proceeds.
+  \item An event is recognised from its December--February (DJF) sea
+    surface temperature, which is only available once the run has reached
+    1~March. The intervention has to start earlier, on 1~June of the
+    previous year, so the MCB run must restart from a state the model wrote
+    nine months before the event was recognised.
+\end{enumerate}
+Done by hand, every simulated year needs someone to check the output, and
+every event needs a new case to be created, configured, built and
+submitted from the right restart. Before this workflow existed, that was
+how the experiment was run: a case-creation script was edited by hand for
+each new branch. Over several ensemble members and three decades of
+simulation that is slow and easy to get wrong. The workflow automates the
+whole cycle on a PBS-scheduled supercomputer. Each job submits the next one
+itself, so a lineage runs unattended from its first year to its last and
+stops only when something fails.
+
+Figure~\ref{fig:timeline} shows one branching cycle. The rest of the report
+describes the model configuration (Section~\ref{sec:setup}), the experiment
+design (Section~\ref{sec:design}) and the El Ni\~no test
+(Section~\ref{sec:detection}). It then describes the software and how its
+parts call one another (Section~\ref{sec:architecture}), how to run an
+experiment (Section~\ref{sec:running}) and adapt it to another question
+(Section~\ref{sec:adapting}), how the code was tested
+(Section~\ref{sec:verification}), and the tools for previewing and
+plotting results (Section~\ref{sec:tools}). Section~\ref{sec:limitations}
+lists the design's limitations, which anyone reusing it should read.
+
+\input{figures/timeline}

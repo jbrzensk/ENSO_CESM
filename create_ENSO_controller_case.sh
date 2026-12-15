@@ -120,10 +120,10 @@ echo "##### copying source mods #####"
 cp $srcdir/* SourceMods/src.cam/.
 echo "##### source mods copied #####"
 
-echo "##### adding MCB amount code to user_nl_cam #####"
+echo "##### setting MCB seeding off in user_nl_cam (the lineage's first case is unseeded) #####"
 cat >> user_nl_cam << EOF
-MCB_seeding_amt = 1
+MCB_seeding_amt = 0
 EOF
-echo "##### MCB amount added #####"
+echo "##### MCB seeding set off #####"
 
 echo "##### script finished, ready to build  #####"

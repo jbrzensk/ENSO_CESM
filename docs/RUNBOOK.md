@@ -1,9 +1,12 @@
 # ENSO-MCB Automation Runbook
 
 This is the operator's guide to bootstrapping, monitoring, and recovering
-the automated ENSO-MCB PBS job chain. See
-`docs/superpowers/specs/2026-08-17-enso-mcb-automation-design.md` for the
-full design.
+the automated ENSO-MCB PBS job chain. [WORKFLOW.md](../WORKFLOW.md)
+explains how the cycle works, and the technical report in `tex/` describes
+the whole workflow. The original design spec,
+`docs/superpowers/specs/2026-08-17-enso-mcb-automation-design.md`,
+describes a June warming check that has since been replaced by the DJF
+check; read it as history.
 
 ## Pre-flight checklist (do this once, before the first bootstrap)
 
@@ -151,8 +154,8 @@ full design.
    The orchestrator job is short (about a minute, except on branch cycles
    where it blocks on `case.build` — see item 6) but runs once per
    cycle for decades. Check NCAR/Derecho's **current** queue and billing
-   policies for short, frequent, small jobs (the wrapper currently requests
-   8 cores so the branch-cycle build has cores to use) — this repo cannot
+   policies for short, frequent, small jobs (the wrapper requests 16 cores
+   and 20 minutes so the branch-cycle build fits; see item 6) — this repo cannot
    verify them — and set `orchestrator_queue` accordingly. It is passed
    as `qsub -q`, overriding the `#PBS -q` line in
    `orchestrator_wrapper.sh`, so no script edit is needed. The same
@@ -237,7 +240,8 @@ Bootstrapping hands an existing case over to the orchestrator. Before you
 run it:
 
 1. **The case must already be built and have finished one run.** Create it
-   with `create_ENSO_controller_case.sh`, then in the case directory run
+   with `create_ENSO_controller_case.sh` (which starts it with MCB seeding
+   off, `MCB_seeding_amt = 0`), then in the case directory run
    `./case.build` and `./case.submit`. Bootstrap does neither. It sets
    `CONTINUE_RUN=TRUE`, which continues from the case's own last restart,
    and a case that has never run has none.
@@ -246,12 +250,30 @@ run it:
    follow-on segments by itself; wait until `qstat -u $USER` shows none of
    them. Bootstrapping while one is in flight puts two jobs on one run
    directory.
-3. **Find where the case stopped**, to choose `--start-year` (below). The
-   last date listed is where bootstrap's segment will start:
+3. **Find where the case stopped**, to choose `--start-year` and
+   `--stop-n` (below). The last date listed is where bootstrap's segment
+   will start, and the list shows which restart sets exist:
 
    ```bash
    ls /glade/derecho/scratch/jabrzenski/archive/<initial-refcase>/rest/
    ```
+
+4. **Give the run job enough wall time for bootstrap's segment.**
+   Bootstrap does not change `JOB_WALLCLOCK_TIME`, and
+   `create_ENSO_controller_case.sh` sets it to `1:15:00` for its two-month
+   segments. On Derecho one model year of this configuration takes about
+   60.5 minutes, so `1:15:00` covers a segment of up to 12 months,
+   including every later March-to-March segment, but not the 18-month
+   segment in the example below (about 91 minutes). For a segment longer
+   than 12 months, raise it in the case directory before bootstrapping:
+
+   ```bash
+   cd /glade/work/jabrzenski/cases/ENSO_walker/<initial-refcase>
+   ./xmlchange JOB_WALLCLOCK_TIME=2:00:00 --subgroup case.run
+   ```
+
+   The new value stays for the case's later 12-month segments, which is
+   harmless. MCB branch cases get `4:00:00` from `create_branch_case.sh`.
 
 Bootstrap refuses to run if the state file already exists, since a second
 bootstrap would start a second segment and a second orchestrator chain on
@@ -269,6 +291,7 @@ cd /glade/u/home/jabrzenski/github/ENSO_CESM   # the repo checkout: queued jobs 
     --lineage-name enso_mcb_1091 \
     --initial-refcase b.e21.BSSP370smbb.f09_g17.ENSO_JJASONDJF_375cm3.1091.branch.000 \
     --start-year <see below> \
+    --stop-n <see below> \
     --branch-number 0
 ```
 
@@ -287,24 +310,50 @@ These values are for the current deployment (`ens: "1091"` in
   configured. When adopting a case with any other suffix, pass it
   explicitly, or the first MCB branch would be `branch.001` and could
   collide with an existing case.
-- `--start-year` and `--stop-n` together must make bootstrap's segment
-  end on **March 1** of `start-year + 1`, because the first check reads
-  DJF season `start-year` (December `start-year`, January–February
-  `start-year + 1`), and every later segment then runs March to March.
-  The segment starts where the case stopped (step 3), so `--stop-n` is the
-  number of months from there to the next March 1 (default 12, for a case
-  sitting at March 1). For example, `create_ENSO_controller_case.sh` as
-  configured stops at 2030-09-01: use `--start-year 2030 --stop-n 6` to
-  run to 2031-03-01 and check DJF 2030. A case sitting at 2033-01-01 needs
-  `--start-year 2032 --stop-n 2`. If the segment doesn't end on March 1,
-  the first check reads the wrong months (or fails on a missing file) and
-  every later segment is offset from the DJF season.
+- `--start-year` and `--stop-n` must meet two conditions.
+  - Bootstrap's segment must end on **March 1** of `start-year + 1`,
+    because the first check reads DJF season `start-year` (December
+    `start-year`, January–February `start-year + 1`), and every later
+    segment then runs March to March. The segment starts where the case
+    stopped (step 3), so `--stop-n` is the number of months from there to
+    that March 1 (default 12, for a case sitting at March 1). If the
+    segment doesn't end on March 1, the first check reads the wrong months
+    (or fails on a missing file) and every later segment is offset from
+    the DJF season.
+  - If DJF `start-year` is warm, the first MCB branch starts from the
+    case's **June 1 `start-year`** restart set, so that set must exist.
+    Bootstrap turns on monthly restarts for its own segment, so this holds
+    if the case stopped on or before June 1 `start-year`, or if step 3's
+    listing already shows a `<start-year>-06-01-00000` set. Otherwise a
+    warm first season stops the lineage with `FAILED`, because the
+    branch's restart copy finds nothing.
+
+  `create_ENSO_controller_case.sh` as configured stops at 2030-09-01. It
+  runs with CIME's default restart settings, so its archive has restart
+  sets only at the end of each two-month segment (2030-03-01, 05-01, 07-01
+  and 09-01) and none for June 1 2030. Use `--start-year 2031 --stop-n 18`:
+  the segment runs from 2030-09-01 to 2032-03-01, writes a 2031-06-01
+  restart, and the first check reads DJF 2031. Raise the wall time first
+  (step 4).
+
+  To test DJF 2030 instead, turn on monthly restarts in the first case
+  before its first `./case.submit`:
+
+  ```bash
+  ./xmlchange REST_OPTION=nmonths
+  ./xmlchange REST_N=1
+  ./xmlchange DOUT_S_SAVE_INTERIM_RESTART_FILES=TRUE
+  ```
+
+  The case then has a 2030-06-01 restart set, and
+  `--start-year 2030 --stop-n 6` (2030-09-01 to 2031-03-01) runs within the
+  case's `1:15:00` wall time.
 
 Bootstrap writes the state file first, then forces the XML settings the
 pipeline requires onto the adopted case (`RESUBMIT=0`,
 `STOP_OPTION=nmonths`, `DOUT_S=TRUE`, `REST_OPTION=nmonths`, `REST_N=1`,
 `DOUT_S_SAVE_INTERIM_RESTART_FILES=TRUE`),
-sets `STOP_N=12` and `CONTINUE_RUN=TRUE`, runs `case.submit`, and queues
+sets `STOP_N` to `--stop-n` and `CONTINUE_RUN=TRUE`, runs `case.submit`, and queues
 the first orchestrator job dependent on that segment's archive job. It
 returns in a minute or two; from here, the chain runs itself as PBS jobs.
 
@@ -332,8 +381,8 @@ depends on how far bootstrap got, which `failure_reason` shows:
 - **`./case.submit` failed:** check `qstat -u $USER` and `qdel` anything it
   did queue for the case. Then fix the cause, delete the state file, and
   run `--bootstrap` again.
-- **`qsub` failed** (the reason names `orchestrator_wrapper.sh`): the
-  12-month segment **is already queued**. Keep the state file and don't
+- **`qsub` failed** (the reason names `orchestrator_wrapper.sh`):
+  bootstrap's segment **is already queued**. Keep the state file and don't
   run `--bootstrap` again, which would submit the segment a second time.
   Fix the `qsub` problem, edit the
   state file to `"stage": "RUNNING"` with `"failed_from_stage"` and
