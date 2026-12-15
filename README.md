@@ -30,6 +30,7 @@ cycle, the warming check, and how each piece fits together (with diagrams).
 | `plots/plot_nino34_branches.m` | Run locally in MATLAB: plots those CSV files, one panel per lineage (see `plots/Example_plot_ENSO.jpeg`). |
 | `docs/RUNBOOK.md` | Operator's guide: pre-flight checklist, bootstrapping, monitoring, failure recovery. |
 | `docs/superpowers/specs/` | Original design spec and implementation plan. |
+| `tex/` | LaTeX technical report: rationale, workflow and call graph. Build with `cd tex && latexmk -pdf report.tex`. |
 | `tests/` | Pytest suite — decision logic, orchestrator cycles, and shell-script behavior, all without touching PBS or `/glade`. |
 
 ## Quickstart

@@ -1,1 +1,86 @@
 \section{Adapting the workflow}\label{sec:adapting}
+
+The workflow encodes one experiment, but its parts are separate enough
+that most changes touch one file. This section lists what to change for
+common variations.
+
+\subsection{Settings in the configuration file}
+
+\path{enso_mcb_config.yaml} holds the ensemble identifier and CESM2-LE
+member ordinal, resolution, component set, PBS project and queue, the
+paths to the model, source modifications, cases, scratch space, SST
+archive and baseline cache, the forcing variant, the warming threshold
+(\path{warming_threshold_c}) and the last lineage year
+(\path{end_year}). Each lineage needs its own configuration and state file.
+Changing the resolution or component set also changes the build time, so
+the orchestrator's PBS request should be re-timed
+(Section~\ref{sec:pbs}).
+
+\subsection{Calendar of the cycle}
+
+Four constants in \path{enso_mcb_decision.py} set the calendar:
+\path{SEGMENT_START_MONTH_DAY} (\texttt{"03-01"}), \path{SEGMENT_MONTHS}
+(12), \path{MCB_START_MONTH_DAY} (\texttt{"06-01"}) and \path{MCB_MONTHS}
+(9). They are not independent.
+\begin{itemize}
+  \item A lineage segment must end just after the detection season, so
+    that the test can run when the segment is archived.
+  \item The MCB period must end on the date the parent's segment ends.
+    The branch then continues on the same calendar as the lineage.
+  \item Restart pruning keeps the sets on the branch date and the segment
+    end date (\path{KEPT_RESTART_MONTH_DAYS} in \path{enso_mcb_jobs.py}).
+    Its two dates must match the two constants above.
+\end{itemize}
+The bootstrap rule (the first segment ends on the segment start date)
+changes with them.
+
+\subsection{Detection region and season}
+
+The box is set by \path{NINO34_LAT_BOUNDS} and \path{NINO34_LON_BOUNDS} in
+\path{check_warming.py}. The season is defined in three places that must
+agree: \path{DJF_MONTHS} in \path{build_climatology.py} (the baseline's
+months, with \path{BASELINE_YEARS} its length), the months in
+\path{history_file_paths()} in \path{enso_mcb_orchestrator.py} (the
+history files tested), and \path{CLIMATOLOGY_SEASON} in
+\path{enso_mcb_jobs.py} (part of the cache file name, so that a cache built
+for one season is never read as another). \path{scan_warming_years.py}
+reuses the first of these but writes its own cache name with the season
+in it, and \path{extract_nino34_plot_data.py} assumes the MCB period from
+\path{MCB_MONTHS}. Both should be checked after such a change.
+
+\subsection{The intervention switch}
+
+The workflow switches the intervention by writing one namelist line, in
+three places:
+\begin{itemize}
+  \item \path{create_ENSO_controller_case.sh} appends
+    \texttt{MCB\_seeding\_amt = 0} to the first case's \path{user_nl_cam};
+  \item \path{create_branch_case.sh} appends
+    \texttt{MCB\_seeding\_amt = 1} when it is called with
+    \texttt{MCB\_ON=1};
+  \item \texttt{flip\_mcb\_off()} in \path{enso_mcb_jobs.py} removes every
+    \texttt{MCB\_seeding\_amt} line from \path{user_nl_cam}, appends
+    \texttt{MCB\_seeding\_amt = 0} and runs \texttt{preview\_namelists}.
+\end{itemize}
+Any other intervention that a namelist parameter turns on and off can be
+run the same way by changing these three places (and the \path{user_nl_*}
+file, for another component). \path{extract_nino34_plot_data.py} reads
+the same line to warn when a case's seeding does not match its assumed
+MCB period.
+
+\subsection{System-specific parts}
+
+These parts are specific to Derecho and to the current deployment:
+\begin{itemize}
+  \item the \texttt{\#PBS} lines in \path{orchestrator_wrapper.sh}
+    (project, queue, cores, wall time) and its default
+    \texttt{ENSO\_PYTHON} path;
+  \item the default paths in \path{create_branch_case.sh}, which the
+    orchestrator always overrides from the configuration;
+  \item the paths written directly into
+    \path{create_ENSO_controller_case.sh}, including the CESM2-LE restart
+    archive and \path{RUN_REFDIR=cesm2_init};
+  \item the case-name text \texttt{ENSO\_JJASONDJF\_375cm3}, which is
+    written into both case-creation scripts;
+  \item the CESM2-LE SST directory, \path{climatology_sst_dir}.
+\end{itemize}

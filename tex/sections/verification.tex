@@ -1,1 +1,68 @@
 \section{Verification and testing}\label{sec:verification}
+
+\subsection{Automated tests}
+
+The repository has a pytest suite of 149 tests in 12 files, which runs in
+seconds on any machine with the packages in \path{requirements.txt}:
+\begin{verbatim}
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/pytest
+\end{verbatim}
+None of the tests touches PBS, CIME or Derecho's file systems. How each
+part is tested:
+\begin{itemize}
+  \item \textbf{Decision logic.} \texttt{decide\_transition()} has no side
+    effects, so its tests call it directly for every transition.
+  \item \textbf{State and configuration.} Real files are written to and
+    read from a temporary directory.
+  \item \textbf{Detection and baseline.} \path{build_climatology.py},
+    \path{check_warming.py} and \path{scan_warming_years.py} run on
+    synthetic netCDF files that the tests write. These copy the archive's
+    conventions: monthly means stamped at the end of their interval with a
+    \path{time_bound} variable, seasons split across files, and history
+    files that carry only three-dimensional \texttt{TEMP}. One test
+    confirms that the preview tool's anomaly equals the warming test's for
+    the same season.
+  \item \textbf{Orchestrator.} The functions of \path{enso_mcb_jobs.py} are
+    replaced with stand-ins that record their calls. The tests then check
+    each transition, what is written to the state file, and what is
+    recorded when a step fails.
+  \item \textbf{Side effects.} In the tests of \path{enso_mcb_jobs.py},
+    \texttt{subprocess.run} is replaced with a stand-in that records each
+    command and returns output of the form CIME and PBS print. Several
+    tests check that the job ID is taken from the \texttt{st\_archive}
+    line of \texttt{case.submit}'s output, even when other lines contain
+    archive paths.
+  \item \textbf{Shell scripts.} \path{create_branch_case.sh} runs with
+    \texttt{DRY\_RUN=1}, which prints each CIME command instead of running
+    it, inside a temporary directory. \path{orchestrator_wrapper.sh} runs
+    with a stand-in Python interpreter.
+    \path{create_ENSO_controller_case.sh}, which has no dry-run mode, is
+    checked by reading the namelist line it writes.
+  \item \textbf{Plot data.} \path{extract_nino34_plot_data.py} is tested on
+    a synthetic case tree. One test confirms that the DJF mean of its
+    monthly anomalies equals the warming test's anomaly.
+\end{itemize}
+
+\subsection{Checks against the real system}
+
+The tests cannot confirm what CIME, PBS and the model actually produce.
+Those points were checked by hand on Derecho, as recorded in
+\path{docs/RUNBOOK.md} and in comments in the code:
+\begin{itemize}
+  \item 2026-09-04: the CESM2-LE member ordinal for each ensemble
+    identifier used, and the \path{time_bound} convention of the SST time
+    series (the June~2045 interval of a real file starts on 2045-06-01);
+  \item 2026-09-08: the format of \texttt{case.submit}'s output, from which
+    the job ID of the archive job is parsed correctly; the time of a real
+    \texttt{case.build} (500\,s with \texttt{GMAKE\_J=16}); and the dates
+    available in the CESM2-LE restart archive;
+  \item 2026-09-10: the archive location and file names of POP monthly
+    history files;
+  \item 2026-11-04: that those files carry \texttt{TEMP} and no
+    two-dimensional \texttt{SST}. The first real warming test failed on
+    exactly this before the code was changed to read \texttt{TEMP}.
+\end{itemize}
+Figure~\ref{fig:results1091} (Section~\ref{sec:tools}) shows one lineage
+produced on Derecho, with eleven branches between 2031 and 2058.

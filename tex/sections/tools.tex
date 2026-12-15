@@ -1,1 +1,80 @@
 \section{Analysis and supporting tools}\label{sec:tools}
+
+Three programs sit outside the automated cycle (Figure~\ref{fig:tools}).
+They import the cycle's own code rather than repeating it, so they use
+exactly the same definitions.
+
+\input{figures/tools}
+
+\subsection{Previewing a member}
+
+\path{scan_warming_years.py} applies the El Ni\~no test to a range of DJF
+seasons of a CESM2-LE member, using only the member's SST time series. It
+needs no model run. It builds each season's baseline with
+\path{build_climatology.py}, averages the season's three months from the
+same files, and compares the difference with the threshold through
+\path{check_warming.py}. The result is the same as the warming test's for
+the same SST, which a test confirms. It prints one line per season, for
+example \texttt{2040 (Dec 2040-Feb 2041): anomaly=+1.500C <-{}- WARMING}, and
+then the results as JSON. A season whose three months are not all in the
+archive is reported as an error, never as a partial mean. Baselines are
+cached between runs, under names that include the season.
+{\small
+\begin{verbatim}
+python3 scan_warming_years.py --sst-dir <CESM2-LE SST directory> \
+    --member LE2-1091.005 --forcing-variant smbb \
+    --start-year 2030 --end-year 2058 --threshold 1.0
+\end{verbatim}
+}
+\noindent The preview describes the member, not a lineage. A lineage
+starts as a hybrid run from the member and is seeded after its first
+event, so its events soon differ from the member's.
+
+\subsection{Extracting a lineage's Ni\~no3.4 index}
+
+\path{extract_nino34_plot_data.py} runs on Derecho. For each state file it
+is given, it starts from the lineage's newest case and follows each case's
+\texttt{RUN\_REFCASE} (in \path{env_run.xml}) back to the parent, stopping
+at a case that is not a branch run or whose parent is not under
+\texttt{caseroot}. The first case's own \texttt{RUN\_REFCASE} names the
+CESM2-LE member. The script then reads the Ni\~no3.4 mean of every monthly
+history file of every case (the top level of \texttt{TEMP}, the same box
+and weights as the test) and of the member's SST time series. It writes
+three CSV files per lineage: the cases, one row per case-month, and the
+member's reference series.
+
+The plotted index for month $m$ of year $Y$ is the case's Ni\~no3.4 SST
+minus the member's mean for month $m$ over years $Y{-}30$ to $Y{-}1$. That is
+the baseline of Equation~\eqref{eq:anomaly} month by month, so the DJF mean
+of the index is exactly the warming test's anomaly; a test confirms this.
+The script treats every case after the first as seeded for its first
+\path{MCB_MONTHS} months. It does not read the seeding from the output, but
+it warns when a case's \path{user_nl_cam} still turns seeding on outside
+that period. A re-run reads only history files it has not read before.
+
+\subsection{Plotting}
+
+\path{plots/plot_nino34_branches.m} is a MATLAB function that reads those
+CSV files and draws one panel per lineage. It takes options for the
+lineages, the band style (\texttt{"djf"}, \texttt{"overlap"} or
+\texttt{"none"}), the threshold, and the axis limits, which default to
+2030--2060. Figure~\ref{fig:results1091} shows its output for a lineage run
+on Derecho.
+
+\begin{figure}[tbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/nino34_1091_2030-2060.png}
+  \caption{Monthly Ni\~no3.4 index of every case in one lineage, started
+    from CESM2-LE member \texttt{LE2-1091.005} and run on Derecho, drawn by
+    \texttt{plot\_nino34\_branches.m}. The index is each month's Ni\~no3.4
+    SST minus the member's mean for that calendar month over the preceding
+    30 years. Each case has its own color, assigned in branch order (the
+    seven colors repeat). Dotted segments are each branch's nine MCB months,
+    June to February, as set by the design rather than read from model
+    output. Shaded bands mark the DJF season that started each branch, in
+    the parent's color, and dashed lines mark $\pm1\,^{\circ}$C. Eleven DJF
+    seasons, from 2031 to 2058, reached the threshold. Each line runs for
+    as long as its case has output; the first case (blue, from 2030) has
+    output to May 2034, beyond its branch point.}
+  \label{fig:results1091}
+\end{figure}

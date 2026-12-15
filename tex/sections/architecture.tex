@@ -17,7 +17,7 @@ the rest are used by hand.
   \small
   \caption{Components and how each is invoked.}
   \label{tab:components}
-  \begin{tabular}{@{}p{4.3cm}p{7.6cm}p{3.6cm}@{}}
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{4.3cm}p{7.6cm}>{\raggedright\arraybackslash}p{3.6cm}@{}}
     \toprule
     File & Role & Invoked by \\
     \midrule
@@ -81,8 +81,10 @@ that starts another program. It runs \path{build_climatology.py} and
 resubmit a case or switch seeding off. On an El Ni\~no cycle it runs
 \path{create_branch_case.sh}, which calls \texttt{create\_newcase},
 \texttt{xmlchange}, \texttt{case.setup}, \texttt{preview\_namelists} and
-\texttt{case.build}, after copying the parent's June restart set into the
-new run directory.
+\texttt{case.build}. The new case is a branch run with
+\path{GET_REFCASE=FALSE}: instead of CIME fetching the restart, the script
+copies the parent's archived set,
+\path{archive/<parent>/rest/<Y>-06-01-00000}, into the new run directory.
 
 Either way, the cycle ends with two submissions. \texttt{case.submit}
 queues the CESM run job and its short-term archive job, which moves the

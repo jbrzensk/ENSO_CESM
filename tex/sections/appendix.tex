@@ -1,3 +1,125 @@
 \section{File inventory}\label{app:files}
 
+Table~\ref{tab:components} describes the programs. The remaining files in
+the repository are:
+
+\begin{center}
+  \small
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{5.2cm}p{10.3cm}@{}}
+    \toprule
+    File & Contents \\
+    \midrule
+    \path{README.md} & Overview, layout, quick start, and how to run the
+      preview and plotting tools \\
+    \path{WORKFLOW.md} & How the automated cycle works, with diagrams \\
+    \path{docs/RUNBOOK.md} & Operator's guide: pre-flight checklist,
+      bootstrap, monitoring, failure recovery, stopping a lineage \\
+    \path{docs/superpowers/} & Design notes and implementation plans kept
+      from development; the earliest describes a superseded design \\
+    \path{command_to_run.txt} & A bootstrap command as used on Derecho \\
+    \path{plots/Example_plot_ENSO.jpeg} & The plot layout the plotting
+      function reproduces \\
+    \path{requirements.txt} & Python packages for the tests and tools \\
+    \path{conftest.py}, \path{pytest.ini} & pytest set-up \\
+    \path{tests/} & The test suite, one file per program \\
+    \path{tex/} & This report \\
+    \bottomrule
+  \end{tabular}
+\end{center}
+
 \section{Configuration reference}\label{app:config}
+
+Every key below must be present in \path{enso_mcb_config.yaml}; the
+orchestrator stops if one is missing. Values in parentheses are the current
+deployment's.
+
+\begin{center}
+  \small
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{5.2cm}p{10.3cm}@{}}
+    \toprule
+    Key & Meaning \\
+    \midrule
+    \path{ens} & Ensemble identifier, used in case names and the CESM2-LE
+      member name (\texttt{"1091"}) \\
+    \path{climatology_member_ordinal} & Ordinal of the CESM2-LE member
+      \texttt{LE2-<ens>.<ordinal>}, confirmed from the archive
+      (\texttt{"005"}) \\
+    \path{resoln} & CESM resolution (\texttt{f09\_g17}) \\
+    \path{compset} & CESM component set (\texttt{BSSP370smbb}) \\
+    \path{project} & PBS project, for \texttt{create\_newcase} and
+      \texttt{qsub -A} \\
+    \path{orchestrator_queue} & PBS queue for orchestrator jobs, passed as
+      \texttt{qsub -q} (\texttt{main}) \\
+    \path{tagdir} & CESM source tree whose \texttt{create\_newcase} is used \\
+    \path{srcdir} & CAM source modifications copied into every case \\
+    \path{caseroot} & Directory holding the case directories \\
+    \path{scratchroot} & Root of the run directories and the short-term
+      archive \\
+    \path{climatology_sst_dir} & Directory of CESM2-LE monthly SST
+      time-series files \\
+    \path{climatology_forcing_variant} & Text selecting the CESM2-LE forcing
+      variant in those file names (\texttt{smbb}) \\
+    \path{climatology_cache_dir} & Where baselines are cached \\
+    \path{warming_threshold_c} & El Ni\~no threshold for the DJF anomaly,
+      $^{\circ}$C (1.0) \\
+    \path{end_year} & Last lineage year (2060) \\
+    \path{python_exe} & Absolute path of the Python interpreter that runs
+      the subprocesses; must match \texttt{ENSO\_PYTHON} in
+      \path{orchestrator_wrapper.sh} \\
+    \path{build_climatology_script} & Path of \path{build_climatology.py} \\
+    \path{check_warming_script} & Path of \path{check_warming.py} \\
+    \path{create_branch_case_script} & Path of \path{create_branch_case.sh} \\
+    \path{orchestrator_wrapper_script} & Path of
+      \path{orchestrator_wrapper.sh} \\
+    \bottomrule
+  \end{tabular}
+\end{center}
+
+\section{Example commands}\label{app:commands}
+
+All commands run from the repository checkout, with the
+\texttt{ENSO\_Control} interpreter called by its absolute path (written
+\texttt{<python>} here) and no environment activated.
+
+\paragraph{Bootstrap a lineage} (Section~\ref{sec:running}):
+{\small
+\begin{verbatim}
+<python> enso_mcb_orchestrator.py --state-file <repo>/state/<lineage>.json \
+    --config-file enso_mcb_config.yaml --bootstrap --lineage-name <lineage> \
+    --initial-refcase <first case> --start-year <Y> --stop-n <months> \
+    --branch-number 0
+\end{verbatim}
+}
+
+\paragraph{Resume after fixing a failure,} with no CESM job of the lineage
+queued or running, once the state file's stage has been set back as the
+runbook describes:
+{\small
+\begin{verbatim}
+<python> enso_mcb_orchestrator.py --state-file <repo>/state/<lineage>.json \
+    --config-file enso_mcb_config.yaml
+\end{verbatim}
+}
+
+\paragraph{Queue the orchestrator by hand} behind a CESM segment that is
+already queued or running:
+{\small
+\begin{verbatim}
+qsub -W depend=afterok:<st_archive job id> -A <project> -q <queue> \
+     -v STATE_FILE=<repo>/state/<lineage>.json orchestrator_wrapper.sh
+\end{verbatim}
+}
+
+\paragraph{Extract and plot} the Ni\~no3.4 index of several lineages, on
+Derecho and then locally in MATLAB:
+{\small
+\begin{verbatim}
+<python> extract_nino34_plot_data.py \
+    --state-file state/enso_mcb_1011.json state/enso_mcb_1031.json \
+    --output-dir <scratch>/nino34_plot_data
+\end{verbatim}
+\begin{verbatim}
+addpath plots
+plot_nino34_branches("nino34_plot_data", OutFile="nino34.png")
+\end{verbatim}
+}

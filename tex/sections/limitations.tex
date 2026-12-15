@@ -1,1 +1,71 @@
 \section{Limitations and caveats}\label{sec:limitations}
+
+\subsection{Experiment design}
+
+\begin{itemize}
+  \item \textbf{The trigger uses hindsight.} A branch starts on 1~June
+    because the unperturbed run's DJF season later turned out warm
+    (Section~\ref{sec:design}). The experiment measures the effect of MCB
+    on events known to occur. It does not test an intervention triggered
+    by a forecast, which would sometimes seed events that never develop
+    and miss others.
+  \item \textbf{The paired comparison is nine months long.} Each branch
+    has an unperturbed counterpart only from June to February. After that
+    the lineage continues from the seeded branch, so later years, and the
+    events found in them, carry the effects of every earlier intervention.
+    The workflow produces no run that is never seeded.
+  \item \textbf{The test is a single seasonal threshold.} A season counts
+    as an El Ni\~no if its DJF mean anomaly reaches 1.0\,$^{\circ}$C. The
+    test has no persistence requirement, and it looks only at December to
+    February, so warming that peaks in other months is not seen.
+\end{itemize}
+
+\subsection{Baseline}
+
+\begin{itemize}
+  \item \textbf{The trailing baseline lags the warming trend.} The
+    baseline is the mean of the 30 DJF seasons before the season tested,
+    so under SSP3-7.0 it sits below the contemporaneous mean state, by
+    about 15.5 years' worth of trend (Section~\ref{sec:detection}).
+    Anomalies are biased warm by that amount, so the threshold becomes
+    easier to reach as the forced warming proceeds.
+  \item \textbf{The baseline comes from the unseeded member.} If seeding
+    changes the lineage's mean Ni\~no3.4 temperature, the baseline does
+    not follow that change.
+  \item \textbf{Cached baselines are never rebuilt.} A baseline file is
+    reused for as long as it exists. After any change to how the baseline
+    is built, the cache must be emptied by hand.
+\end{itemize}
+
+\subsection{Analysis tools}
+
+\begin{itemize}
+  \item The plots mark MCB periods from the design: every case after the
+    first is assumed to be seeded for its first nine months. Seeding is
+    not read from model output. The extraction script warns only when a
+    case's current namelist contradicts that assumption.
+  \item \path{scan_warming_years.py} previews the CESM2-LE member, whose
+    events differ from a lineage's after the hybrid start and the first
+    intervention.
+\end{itemize}
+
+\subsection{Operation}
+
+\begin{itemize}
+  \item \textbf{Failed CESM jobs go unnoticed.} The orchestrator cannot
+    see a failed run or archive job. The chain stops with a normal stage
+    in its state file, so the queue has to be checked
+    (Section~\ref{sec:failures}). Nothing is retried automatically.
+  \item \textbf{A failed branch leaves a partial case.}
+    \path{create_branch_case.sh} cannot resume. A partial case directory
+    must be removed by hand before the cycle is run again.
+  \item \textbf{Some behaviour is specific to the system.} Four things
+    were confirmed on Derecho (Section~\ref{sec:verification}): how the
+    archive job's ID is read from \texttt{case.submit}'s output, the archive
+    paths and file names, the history variables, and the build time. On any other system or CESM
+    version they have to be checked again before the first lineage. The
+    code falls back to the raw time stamp when an SST file has no
+    \path{time_bound} variable; that fallback has never been checked
+    against real data. The choice of PBS queue for the frequent short
+    orchestrator jobs depends on the site's policies.
+\end{itemize}
