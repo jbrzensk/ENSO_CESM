@@ -60,7 +60,13 @@ hybrid run from \texttt{LE2-1091.005} on 2030-01-01, with
 \path{RESUBMIT=3}. The script stops before building. The operator then runs
 \texttt{./case.build} and \texttt{./case.submit} in the case directory and
 waits until every job the case queued has finished. As configured, the case
-ends on 2030-09-01.
+ends on 2030-09-01. These runs use CIME's default restart settings, so the
+archive holds a restart set only at the end of each two-month segment
+(1~March, 1~May, 1~July and 1~September 2030) and has no 1~June restart.
+The case also keeps \path{JOB_WALLCLOCK_TIME=1:15:00}, chosen for
+two-month segments. Bootstrap changes the restart settings but not the wall
+time, so check that it is long enough for the bootstrap segment and the
+12-month segments after it.
 
 \subsection{Bootstrapping the lineage}
 
@@ -72,14 +78,29 @@ Bootstrap hands the finished case to the orchestrator:
     --config-file enso_mcb_config.yaml \
     --bootstrap --lineage-name enso_mcb_1091 \
     --initial-refcase <first case name> \
-    --start-year 2030 --stop-n 6 --branch-number 0
+    --start-year 2031 --stop-n 18 --branch-number 0
 \end{verbatim}
 }
-\noindent The first segment starts where the case stopped, and it must end
-on 1~March of \texttt{start-year}~+~1, because the first test reads DJF
-season \texttt{start-year}. \texttt{-{}-stop-n} is the number of months from
-the case's last restart to that 1~March. For the case above, which stopped
-on 2030-09-01, that is \texttt{-{}-start-year 2030 -{}-stop-n 6}.
+\noindent The first segment starts where the case stopped, and two
+conditions fix the arguments.
+\begin{itemize}
+  \item The segment must end on 1~March of \texttt{start-year}~+~1,
+    because the first test reads DJF season \texttt{start-year}.
+    \texttt{-{}-stop-n} is the number of months from the case's last
+    restart to that 1~March.
+  \item If season \texttt{start-year} is warm, its branch starts from the
+    case's 1~June \texttt{start-year} restart set, so that set must exist.
+    Bootstrap turns on monthly restarts, so the condition holds when the
+    case stopped on or before 1~June \texttt{start-year}.
+\end{itemize}
+The case above stopped on 2030-09-01 and has no 1~June 2030 restart. The
+example therefore uses \texttt{-{}-start-year 2031 -{}-stop-n 18}. Its first segment
+runs to 2032-03-01 and writes a 1~June 2031 restart, and DJF 2031 is the
+first season tested. \texttt{-{}-start-year 2030 -{}-stop-n 6} would also
+end on 1~March, but a warm DJF 2030 would then stop the lineage with
+\texttt{FAILED}, because the branch would find no restart to start from.
+To test DJF 2030 instead, set the three restart settings of
+Section~\ref{sec:restarts} on the first case before its first run.
 \texttt{-{}-branch-number} is the number at the end of the adopted case's
 name; the lineage's first MCB branch gets that number plus one.
 

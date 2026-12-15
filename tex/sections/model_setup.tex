@@ -40,8 +40,10 @@ ordinal cannot be derived from \textit{ens}; it
 has to be read from the archive. The lineage's first case is a CIME
 \emph{hybrid} run started on 2030-01-01 from that member's restart files in
 the public CESM2-LE restart archive on Derecho,
-\path{/glade/campaign/cgd/cesm/CESM2-LE/restarts/<member>/rest/<date>},
-with \path{RUN_REFDIR=cesm2_init}. Restart dates in that archive are
+\path{/glade/campaign/cgd/cesm/CESM2-LE/restarts/<LE-case>/rest/<date>-00000},
+with \path{RUN_REFDIR=cesm2_init}. Here \texttt{<LE-case>} is the member's
+full CESM2-LE case name, for example
+\path{b.e21.BSSP370smbb.f09_g17.LE2-1091.005}. Restart dates in that archive are
 irregular, so the start date must be one that exists there. Every later
 case in the lineage is a \emph{branch} run from one of the lineage's own
 archived restarts.

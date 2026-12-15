@@ -209,11 +209,13 @@ wrapper's \texttt{\#PBS} lines. Branch cases request
 
 A branch needs a 1~June restart, but CESM by default writes restarts only
 at the end of a run, and the short-term archiver keeps only the last set.
-Every case the workflow runs therefore has \path{REST_OPTION=nmonths},
+The cycle therefore runs every case with \path{REST_OPTION=nmonths},
 \path{REST_N=1} and \path{DOUT_S_SAVE_INTERIM_RESTART_FILES=TRUE}.
 \path{create_branch_case.sh} sets these on each branch, and bootstrap sets
 them on the adopted first case, together with \path{RESUBMIT=0},
-\path{STOP_OPTION=nmonths} and \path{DOUT_S=TRUE}.
+\path{STOP_OPTION=nmonths} and \path{DOUT_S=TRUE}. Runs of the first case
+before bootstrap use CIME's defaults, which is why the bootstrap segment
+must pass the first branch date (Section~\ref{sec:running}).
 
 Monthly restart sets are large (about 20\,GB each), so at the start of each
 cycle the orchestrator prunes the finished case's

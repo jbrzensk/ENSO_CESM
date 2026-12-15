@@ -11,7 +11,12 @@ member ordinal, resolution, component set, PBS project and queue, the
 paths to the model, source modifications, cases, scratch space, SST
 archive and baseline cache, the forcing variant, the warming threshold
 (\path{warming_threshold_c}) and the last lineage year
-(\path{end_year}). Each lineage needs its own configuration and state file.
+(\path{end_year}). Each lineage has its own state file, but every lineage
+run from one checkout shares one configuration: \path{orchestrator_wrapper.sh}
+always reads \path{enso_mcb_config.yaml} from the directory the chain was
+submitted from, whatever \texttt{-{}-config-file} was given at bootstrap.
+Lineages with different settings, such as different ensemble members,
+therefore each need their own checkout of the repository.
 Changing the resolution or component set also changes the build time, so
 the orchestrator's PBS request should be re-timed
 (Section~\ref{sec:pbs}).

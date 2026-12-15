@@ -1,8 +1,12 @@
 \section{Analysis and supporting tools}\label{sec:tools}
 
-Three programs sit outside the automated cycle (Figure~\ref{fig:tools}).
-They import the cycle's own code rather than repeating it, so they use
-exactly the same definitions.
+Four programs are run by hand (Figure~\ref{fig:tools}). Besides
+\path{create_ENSO_controller_case.sh} (Section~\ref{sec:running}), they are
+a preview tool, an extraction script and a plotting function. The two
+Python tools import the cycle's modules. The preview tool calls the same
+functions as the warming test. The extraction script computes each case's
+box mean with the warming test's own function, and builds its reference
+series from the same box, month-location rule and baseline length.
 
 \input{figures/tools}
 
@@ -75,6 +79,8 @@ on Derecho.
     the parent's color, and dashed lines mark $\pm1\,^{\circ}$C. Eleven DJF
     seasons, from 2031 to 2058, reached the threshold. Each line runs for
     as long as its case has output; the first case (blue, from 2030) has
-    output to May 2034, beyond its branch point.}
+    output to May 2034, beyond its branch point. The cycle described here
+    never runs a parent past 1~March of its branch's season, so that output
+    was not produced by it.}
   \label{fig:results1091}
 \end{figure}

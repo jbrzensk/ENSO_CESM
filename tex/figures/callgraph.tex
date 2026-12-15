@@ -66,7 +66,8 @@
     \node[lab, anchor=west] at (4.95,-4.1) {subprocesses};
     \draw[run] (branch) -- (cime);
     \draw[run] (submit) -- (runjob);
-    \draw[run] (runjob) -- node[lab, right=2pt] {then} (arch);
+    \draw[-{Stealth[length=2mm]}, gray] (runjob) --
+      node[lab, right=2pt] {starts after\\ (\texttt{afterok})} (arch);
     \draw[run] ($(qsub.north)+(0.95,0)$) -- (15.9,0)
       -- node[lab, above=1pt] {next orchestrator job, held until the archive job succeeds}
       (wrap.east);
@@ -105,8 +106,8 @@
     \texttt{enso\_mcb\_jobs.py} launches every external program (dashed
     arrows). On an El Ni\~no cycle \texttt{create\_branch\_case.sh} creates
     and builds the branch case; otherwise the existing case is resubmitted.
-    \texttt{case.submit} queues the CESM run and its short-term archive
-    job. The cycle closes with \texttt{qsub}, which queues the next
+    \texttt{case.submit} queues the CESM run job and its short-term archive
+    job, which PBS starts after the run job succeeds (gray arrow). The cycle closes with \texttt{qsub}, which queues the next
     orchestrator job to start only after that archive job succeeds. Dotted
     arrows show the files each step reads or writes.}
   \label{fig:callgraph}
