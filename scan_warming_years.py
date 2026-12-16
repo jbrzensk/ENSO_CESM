@@ -59,6 +59,10 @@ from build_climatology import (build_climatology, find_sst_files, nominal_year_m
                                season_months)
 from check_warming import compute_anomaly, compute_nino34_sst, is_warming
 
+# Baselines are cached here across runs. scan_cooling_years.py uses the same
+# directory, so either tool reuses the baselines the other built.
+DEFAULT_CACHE_DIR = os.path.join(tempfile.gettempdir(), "scan_warming_years_cache")
+
 
 def extract_djf_file(sst_dir: str, member: str, variant: str, season_year: int,
                      output_path: str) -> None:
@@ -114,8 +118,11 @@ def extract_djf_file(sst_dir: str, member: str, variant: str, season_year: int,
     out.to_netcdf(output_path)
 
 
-def scan(sst_dir: str, member: str, variant: str, start_year: int, end_year: int,
-         threshold: float, cache_dir: str) -> list:
+def season_anomalies(sst_dir: str, member: str, variant: str, start_year: int,
+                     end_year: int, cache_dir: str) -> list:
+    """One dict per DJF season from start_year to end_year: {"year", "anomaly_c"}
+    with the anomaly unrounded, or {"year", "error"} if the season cannot be
+    computed. Shared with scan_cooling_years.py."""
     os.makedirs(cache_dir, exist_ok=True)
     results = []
     for year in range(start_year, end_year + 1):
@@ -138,15 +145,26 @@ def scan(sst_dir: str, member: str, variant: str, start_year: int, end_year: int
                 extract_djf_file(sst_dir, member, variant, year, actual_path)
                 sst_value = compute_nino34_sst(actual_path)
             climatology_value = compute_nino34_sst(climatology_path)
-            anomaly_c = compute_anomaly(sst_value, climatology_value)
-            results.append({
-                "year": year,
-                "anomaly_c": round(anomaly_c, 3),
-                "warming": is_warming(anomaly_c, threshold),
-            })
+            results.append({"year": year,
+                            "anomaly_c": compute_anomaly(sst_value, climatology_value)})
         except (ValueError, OSError) as exc:
             # One season that cannot be read is reported, and the scan goes on.
             results.append({"year": year, "error": str(exc)})
+    return results
+
+
+def scan(sst_dir: str, member: str, variant: str, start_year: int, end_year: int,
+         threshold: float, cache_dir: str) -> list:
+    results = []
+    for season in season_anomalies(sst_dir, member, variant, start_year, end_year, cache_dir):
+        if "error" in season:
+            results.append(season)
+            continue
+        results.append({
+            "year": season["year"],
+            "anomaly_c": round(season["anomaly_c"], 3),
+            "warming": is_warming(season["anomaly_c"], threshold),
+        })
     return results
 
 
@@ -160,7 +178,7 @@ def main() -> None:
     parser.add_argument("--end-year", type=int, required=True,
                          help="last DJF season year to check")
     parser.add_argument("--threshold", type=float, default=1.0)
-    parser.add_argument("--cache-dir", default=os.path.join(tempfile.gettempdir(), "scan_warming_years_cache"),
+    parser.add_argument("--cache-dir", default=DEFAULT_CACHE_DIR,
                          help="climatology files are cached here across years/runs (default: a temp dir)")
     args = parser.parse_args()
 
