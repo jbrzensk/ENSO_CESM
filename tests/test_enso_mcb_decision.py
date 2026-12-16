@@ -16,12 +16,12 @@ def make_state(**overrides):
     return CycleState(**defaults)
 
 
-def test_djf_warming_branches_from_june_with_nine_months_of_mcb():
-    """DJF 2054 (Dec 2054-Feb 2055) warmed: go back to the June 2054 restart
-    and run JJASONDJF with MCB on, ending Mar 1 2055."""
+def test_djf_event_branches_from_june_with_nine_months_of_mcb():
+    """DJF 2054 (Dec 2054-Feb 2055) met the event threshold: go back to the
+    June 2054 restart and run JJASONDJF with MCB on, ending Mar 1 2055."""
     state = make_state(stage=Stage.RUNNING, year=2054, branch_number=8)
 
-    transition = decide_transition(state, {"warming": True, "anomaly_c": 1.5}, end_year=2100)
+    transition = decide_transition(state, True, end_year=2100)
 
     assert transition.action == "branch_mcb_on"
     assert transition.next_stage == Stage.MCB_ON
@@ -33,10 +33,10 @@ def test_djf_warming_branches_from_june_with_nine_months_of_mcb():
     assert transition.next_year == 2054
 
 
-def test_no_djf_warming_runs_the_next_march_to_march_year():
+def test_no_djf_event_runs_the_next_march_to_march_year():
     state = make_state(stage=Stage.RUNNING, year=2054, branch_number=8)
 
-    transition = decide_transition(state, {"warming": False, "anomaly_c": 0.2}, end_year=2100)
+    transition = decide_transition(state, False, end_year=2100)
 
     assert transition.action == "resubmit_running"
     assert transition.next_stage == Stage.RUNNING
@@ -47,10 +47,10 @@ def test_no_djf_warming_runs_the_next_march_to_march_year():
     assert transition.next_year == 2055
 
 
-def test_running_requires_warming_result():
+def test_running_requires_the_check_result():
     state = make_state(stage=Stage.RUNNING)
 
-    with pytest.raises(ValueError, match="warming_result is required"):
+    with pytest.raises(ValueError, match="event_detected is required"):
         decide_transition(state, None, end_year=2100)
 
 
@@ -73,7 +73,7 @@ def test_after_mcb_turns_mcb_off_and_runs_a_full_march_to_march_year():
 def test_stops_when_next_year_exceeds_end_year_from_running():
     state = make_state(stage=Stage.RUNNING, year=2100, branch_number=8)
 
-    transition = decide_transition(state, {"warming": False, "anomaly_c": 0.1}, end_year=2100)
+    transition = decide_transition(state, False, end_year=2100)
 
     assert transition.action == "stop"
     assert transition.next_stage == Stage.DONE

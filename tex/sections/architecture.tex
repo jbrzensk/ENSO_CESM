@@ -38,22 +38,24 @@ the rest are used by hand.
       & Python import \\
     \path{enso_mcb_state.py} & \texttt{CycleState}, the stage names, and
       atomic JSON load and save & Python import \\
-    \path{enso_mcb_config.py}, \path{enso_mcb_config.yaml} & Required-key
-      check and the deployment's settings & Python import; YAML read \\
+    \path{enso_mcb_config.py}, \path{enso_mcb_config.yaml} & Checks a
+      lineage's configuration and defines the two events; the YAML file is
+      the template for a lineage's configuration & Python import; YAML read \\
     \path{build_climatology.py} & Builds the 30-season DJF Ni\~no3.4
       baseline for one season & subprocess, from \path{enso_mcb_jobs.py} \\
-    \path{check_warming.py} & Computes the DJF anomaly and compares it
-      with the threshold; prints JSON & subprocess, from
-      \path{enso_mcb_jobs.py} \\
+    \path{check_warming.py}, \path{check_cooling.py} & Compute the DJF
+      anomaly and compare it with the El Ni\~no or La Ni\~na threshold;
+      print JSON & subprocess, from \path{enso_mcb_jobs.py} \\
     \path{create_branch_case.sh} & Creates, configures and builds one
-      branch case; \texttt{DRY\_RUN=1} prints the commands instead
+      branch case with its parent's source modifications. With
+      \texttt{DRY\_RUN=1} it prints the commands instead
       & subprocess, from \path{enso_mcb_jobs.py} \\
     \midrule
-    \path{create_ENSO_controller_case.sh} & Creates a lineage's first
-      (hybrid, unseeded) case & by hand \\
-    \path{scan_warming_years.py} & Previews a CESM2-LE member's DJF
-      El Ni\~no seasons with the same test (Section~\ref{sec:tools})
-      & by hand \\
+    \path{create_controller_case.sh} & Creates a lineage's first
+      (hybrid, unseeded) case from its configuration file & by hand \\
+    \path{scan_warming_years.py}, \path{scan_cooling_years.py} & Preview a
+      CESM2-LE member's DJF El Ni\~no or La Ni\~na seasons with the same
+      test (Section~\ref{sec:tools}) & by hand \\
     \path{extract_nino34_plot_data.py} & Collects each lineage's monthly
       Ni\~no3.4 index into CSV files & by hand, on Derecho \\
     \path{plots/plot_nino34_branches.m} & Plots those CSV files, one panel
@@ -71,20 +73,25 @@ the rest are used by hand.
 Figure~\ref{fig:callgraph} shows one automated cycle. PBS starts
 \path{orchestrator_wrapper.sh}, which runs \path{enso_mcb_orchestrator.py}.
 The orchestrator imports four modules. \path{enso_mcb_config.py} reads and
-checks \path{enso_mcb_config.yaml}, \path{enso_mcb_state.py} reads and
+checks the lineage's configuration file, \path{enso_mcb_state.py} reads and
 writes the lineage's state file, and \path{enso_mcb_decision.py} decides
 what to do. \path{enso_mcb_jobs.py} carries it out: it is the only module
-that starts another program. It runs \path{build_climatology.py} and
-\path{check_warming.py} as subprocesses, with the interpreter given by
+that starts another program. It runs \path{build_climatology.py} and the
+event's test, \path{check_warming.py} or \path{check_cooling.py}, as
+subprocesses, with the interpreter given by
 \texttt{python\_exe}, and reads their results. It calls CIME's
 \texttt{xmlchange} and \texttt{preview\_namelists} in a case directory to
-resubmit a case or switch seeding off. On an El Ni\~no cycle it runs
+resubmit a case or switch seeding off. On a cycle that finds the event it runs
 \path{create_branch_case.sh}, which calls \texttt{create\_newcase},
 \texttt{xmlchange}, \texttt{case.setup}, \texttt{preview\_namelists} and
 \texttt{case.build}. The new case is a branch run with
 \path{GET_REFCASE=FALSE}: instead of CIME fetching the restart, the script
 copies the parent's archived set,
 \path{archive/<parent>/rest/<Y>-06-01-00000}, into the new run directory.
+It also copies the parent case's \path{SourceMods/src.cam}, so the MCB
+region mask chosen in the lineage's first case reaches every branch; it
+stops before creating anything if the parent has none. The case name
+carries the event's tag (Section~\ref{sec:design}).
 
 Either way, the cycle ends with two submissions. \texttt{case.submit}
 queues the CESM run job and its short-term archive job, which moves the
@@ -98,17 +105,19 @@ Each orchestrator job performs these steps, in order.
 \begin{enumerate}
   \item \path{orchestrator_wrapper.sh} changes to the directory the job
     was submitted from (the repository checkout). It then runs the
-    orchestrator on \path{enso_mcb_config.yaml} and on the state file
-    that the job variable \texttt{STATE\_FILE} names.
+    orchestrator on the state file and the configuration file that the
+    job variables \texttt{STATE\_FILE} and \texttt{CONFIG\_FILE} name.
   \item Load and check the configuration; load the state file.
   \item If the stage is \texttt{DONE} or \texttt{FAILED}, exit.
   \item Prune the archived restart sets of the case that just finished
     (Section~\ref{sec:restarts}). A failure here is logged and does not
     stop the cycle.
   \item If the stage is \texttt{RUNNING}, build or reuse the baseline for
-    season $Y$ and run \path{check_warming.py} on the case's three archived
-    DJF history files.
-  \item Call \texttt{decide\_transition(state, warming\_result,
+    season $Y$ and run the event's test (\path{check_warming.py} or
+    \path{check_cooling.py}) on the case's three archived DJF history
+    files. Its result is read under the event's key, \texttt{warming} or
+    \texttt{cooling}.
+  \item Call \texttt{decide\_transition(state, event\_detected,
     end\_year)}, which returns one of four actions.
     \begin{itemize}
       \item \texttt{branch\_mcb\_on}: run \path{create_branch_case.sh}
@@ -131,8 +140,10 @@ Each orchestrator job performs these steps, in order.
   \item Queue the next orchestrator job, then exit without waiting:
 {\small
 \begin{verbatim}
-qsub -W depend=afterok:<id> -A <project> -q <orchestrator_queue> \
-     -v STATE_FILE=<state file> orchestrator_wrapper.sh
+qsub -W depend=afterok:<id> -N <lineage> -A <project> \
+     -q <orchestrator_queue> \
+     -v STATE_FILE=<state file>,CONFIG_FILE=<config file> \
+     orchestrator_wrapper.sh
 \end{verbatim}
 }
 \end{enumerate}
@@ -148,8 +159,8 @@ A lineage is always in one of four stages (Figure~\ref{fig:states}).
 \texttt{RUNNING} means the lineage's case is advancing a full lineage year;
 \texttt{MCB\_ON} means a new branch case is running its nine seeded
 months. \texttt{DONE} and \texttt{FAILED} end the chain. All of the rules
-are in \texttt{decide\_transition()}, which takes the state, the warming
-result and the end year, and returns the next action, stage, start date,
+are in \texttt{decide\_transition()}, which takes the state, whether the
+event was detected and the end year, and returns the next action, stage, start date,
 run length, branch number and year. It reads no files and runs nothing, so
 the tests exercise it directly.
 
@@ -176,16 +187,20 @@ the stage is \texttt{FAILED}; they record where to resume and why the
 lineage stopped. Writes go to a temporary file that is then renamed over
 the state file, so a job killed mid-write never leaves a truncated file.
 
-The configuration file, \path{enso_mcb_config.yaml}, holds everything
-specific to a deployment: paths, the PBS project and queue, the
-ensemble member, the threshold and the end year. Appendix~\ref{app:config}
-lists every key. A missing key stops the orchestrator before it does
-anything.
+Each lineage also has one configuration file, copied from
+\path{enso_mcb_config.yaml}. It holds everything specific to the lineage:
+the event it watches for, the ensemble member, paths, the PBS project and
+queue, the threshold and the end year. Appendix~\ref{app:config}
+lists every key. A missing key, an unknown event or a threshold of the
+wrong sign stops the orchestrator before it does anything. Because every
+job is handed both the state file and the configuration file, several
+lineages, with different events or members, run side by side from one
+checkout of the repository.
 
 \subsection{PBS chaining}\label{sec:pbs}
 
 The next orchestrator job depends, with \texttt{afterok}, on the
-short-term archive job, not on the run job. The warming test reads the
+short-term archive job, not on the run job. The DJF test reads the
 \emph{archived} history files, and the branch copies an \emph{archived}
 restart set, so the next cycle must not start until archiving has
 finished. The orchestrator never polls the queue: it exits as soon as the
@@ -194,15 +209,17 @@ successfully.
 
 \path{orchestrator_wrapper.sh} requests \path{select=1:ncpus=16} and
 \path{walltime=00:20:00}. Most cycles need about a minute on one core, but
-on an El Ni\~no cycle \path{create_branch_case.sh} runs
+on a cycle that finds the event \path{create_branch_case.sh} runs
 \texttt{case.build} inside the orchestrator's job, because nothing else in
 the chain would build the new case and \texttt{case.submit} fails on an
 unbuilt one. A real build of this configuration on Derecho took 500\,s
 with \texttt{GMAKE\_J=16}, CIME's build parallelism, so the job requests
 16 cores and about 2.4 times the measured time. When chaining, the
-orchestrator passes \texttt{-A} and \texttt{-q} from the configuration
-(\texttt{project}, \texttt{orchestrator\_queue}); these override the
-wrapper's \texttt{\#PBS} lines. Branch cases request
+orchestrator passes \texttt{-N} with the lineage name and \texttt{-A} and
+\texttt{-q} from the configuration (\texttt{project},
+\texttt{orchestrator\_queue}); these override the wrapper's \texttt{\#PBS}
+lines. Each lineage's jobs, and their log files
+\path{<lineage>.o<jobid>}, therefore carry its name. Branch cases request
 \path{JOB_WALLCLOCK_TIME=4:00:00} for their run job.
 
 \subsection{Restart management}\label{sec:restarts}
@@ -240,7 +257,7 @@ A lineage can stop in two ways that look different from outside.
     non-terminal stage means the chain has stopped.
 \end{description}
 Neither case is retried automatically. \path{create_branch_case.sh} also
-refuses to run if the case directory already exists, so a branch cycle
+refuses to run if the parent case has no source modifications to copy, or if the case directory already exists, so a branch cycle
 that failed partway leaves a partial case that must be removed by hand.
 The repository's \path{docs/RUNBOOK.md} describes how to recognise and
 recover from each case, how to queue an orchestrator job by hand, and how

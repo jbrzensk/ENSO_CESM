@@ -1,7 +1,28 @@
+# One config file per lineage. create_controller_case.sh reads it to create
+# the lineage's first case; pass it at bootstrap with --config-file, and the
+# orchestrator hands the same file to every later job (qsub -v CONFIG_FILE),
+# so several lineages can run from this checkout at once, each with its own
+# config and state file.
+
+# What this lineage watches for in each DJF season:
+#   "el_nino" - Nino3.4 anomaly at or above warming_threshold_c, checked by
+#               check_warming_script; branch cases are named ENSO_JJASONDJF_375cm3
+#   "la_nina" - Nino3.4 anomaly at or below cooling_threshold_c, checked by
+#               check_cooling_script; branch cases are named LNSO_JJASONDJF_375cm3
+# A config without `event` watches for El Nino.
+event: "el_nino"
+
+# The CESM2-LE ensemble member: LE2-{ens}.{climatology_member_ordinal} (see
+# climatology_member_ordinal below). create_controller_case.sh starts the
+# lineage's first case from this member, and its DJF baseline is built from it.
 ens: "1091"
 resoln: "f09_g17"
 compset: "BSSP370smbb"
 project: "UCSD0083"
+# The CAM source modifications (MCB) copied into the lineage's first case by
+# create_controller_case.sh. Only that case reads them: each MCB branch copies
+# SourceMods/src.cam from the case it branches from, so the region mask set by
+# hand in the first case carries down to every branch.
 srcdir: "/glade/work/jabrzenski/cases/ENSO_walker/MCB_mods"
 tagdir: "/glade/u/home/jabrzenski/CESM/cesm2.1.5+MCBnl"
 caseroot: "/glade/work/jabrzenski/cases/ENSO_walker"
@@ -32,10 +53,13 @@ climatology_cache_dir: "/glade/work/jabrzenski/cases/ENSO_walker/climatology_cac
 # ("cmip6", the full ~100-member ensemble, and "smbb", the biomass-burning
 # variant) — this substring narrows build_climatology.py's file matching to
 # the correct one. This experiment's own scripts are all built on "smbb"
-# (see create_ENSO_controller_case.sh's refcase), matching `compset` above.
+# (see the refcase create_controller_case.sh builds), matching `compset` above.
 climatology_forcing_variant: "smbb"
 
+# The threshold for the chosen event, in C. Only that event's threshold and
+# check script are required; the other pair is ignored.
 warming_threshold_c: 1.0
+cooling_threshold_c: -1.0
 end_year: 2060
 
 # The orchestrator's own subprocess calls (check_warming.py,
@@ -47,6 +71,7 @@ end_year: 2060
 # ENSO_PYTHON in orchestrator_wrapper.sh.
 python_exe: "/glade/work/jabrzenski/conda-envs/ENSO_Control/bin/python3"
 check_warming_script: "check_warming.py"
+check_cooling_script: "check_cooling.py"
 create_branch_case_script: "create_branch_case.sh"
 build_climatology_script: "build_climatology.py"
 orchestrator_wrapper_script: "orchestrator_wrapper.sh"

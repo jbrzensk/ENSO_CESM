@@ -15,9 +15,10 @@
     events found in them, carry the effects of every earlier intervention.
     The workflow produces no run that is never seeded.
   \item \textbf{The test is a single seasonal threshold.} A season counts
-    as an El Ni\~no if its DJF mean anomaly reaches 1.0\,$^{\circ}$C. The
+    as an El Ni\~no if its DJF mean anomaly reaches 1.0\,$^{\circ}$C, or
+    as a La Ni\~na if it falls to $-1.0\,^{\circ}$C. The
     test has no persistence requirement, and it looks only at December to
-    February, so warming that peaks in other months is not seen.
+    February, so an event that peaks in other months is not seen.
 \end{itemize}
 
 \subsection{Baseline}
@@ -27,8 +28,10 @@
     baseline is the mean of the 30 DJF seasons before the season tested,
     so under SSP3-7.0 it sits below the contemporaneous mean state, by
     about 15.5 years' worth of trend (Section~\ref{sec:detection}).
-    Anomalies are biased warm by that amount, so the threshold becomes
-    easier to reach as the forced warming proceeds.
+    Anomalies are biased warm by that amount, so as the forced warming
+    proceeds the El Ni\~no threshold becomes easier to reach and the
+    La Ni\~na threshold harder. A La Ni\~na lineage will therefore tend to
+    find fewer events late in the century.
   \item \textbf{The baseline comes from the unseeded member.} If seeding
     changes the lineage's mean Ni\~no3.4 temperature, the baseline does
     not follow that change.
@@ -44,7 +47,7 @@
     first is assumed to be seeded for its first nine months. Seeding is
     not read from model output. The extraction script warns only when a
     case's current namelist contradicts that assumption.
-  \item \path{scan_warming_years.py} previews the CESM2-LE member, whose
+  \item The preview tools describe the CESM2-LE member, whose
     events differ from a lineage's after the hybrid start and the first
     intervention.
 \end{itemize}
@@ -56,6 +59,9 @@
     see a failed run or archive job. The chain stops with a normal stage
     in its state file, so the queue has to be checked
     (Section~\ref{sec:failures}). Nothing is retried automatically.
+  \item \textbf{Case names are unique only per event and member.} Two
+    lineages with the same event and ensemble member would create cases
+    with the same names; only one should run.
   \item \textbf{A failed branch leaves a partial case.}
     \path{create_branch_case.sh} cannot resume. A partial case directory
     must be removed by hand before the cycle is run again.

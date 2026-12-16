@@ -10,7 +10,9 @@ recent protocol sets out common MCB experiments for comparing models
 
 The workflow described here supports a different kind of experiment: MCB
 applied \emph{conditionally}, only while an El Ni\~no event is developing
-and peaking, in a fully coupled model that generates its own events. For
+and peaking, in a fully coupled model that generates its own events. The
+same workflow runs the La Ni\~na counterpart, with MCB applied during La
+Ni\~na events instead; each lineage of runs watches for one of the two. For
 each event, two runs start from the same model state. One continues
 unperturbed; the other has MCB switched on from June through the following
 February. Over those nine months the two runs differ only in the MCB
@@ -19,7 +21,7 @@ particular event.
 
 Such an experiment cannot be laid out in advance, for two reasons.
 \begin{enumerate}
-  \item A free-running coupled model's El Ni\~no events are not known
+  \item A free-running coupled model's El Ni\~no and La Ni\~na events are not known
     before the model produces them, so the intervention periods cannot be
     scheduled; they have to be found in the output as the run proceeds.
   \item An event is recognised from its December--February (DJF) sea
@@ -40,7 +42,7 @@ stops only when something fails.
 
 Figure~\ref{fig:timeline} shows one branching cycle. The rest of the report
 describes the model configuration (Section~\ref{sec:setup}), the experiment
-design (Section~\ref{sec:design}) and the El Ni\~no test
+design (Section~\ref{sec:design}) and the El Ni\~no and La Ni\~na tests
 (Section~\ref{sec:detection}). It then describes the software and how its
 parts call one another (Section~\ref{sec:architecture}), how to run an
 experiment (Section~\ref{sec:running}) and adapt it to another question

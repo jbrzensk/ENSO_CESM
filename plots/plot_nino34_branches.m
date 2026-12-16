@@ -9,21 +9,21 @@ function varargout = plot_nino34_branches(dataDir, opts)
 %       (June through February);
 %     - a shaded band, in the parent case's color, where each branch
 %       overlaps its parent (see Highlight);
-%     - dashed lines at +/- the warming threshold.
+%     - dashed lines at +/- the threshold (El Nino: +; La Nina: -).
 %
 %   The index is the monthly Nino3.4 SST anomaly from a rolling 30-year
 %   climatology of the lineage's CESM2-LE member, the same baseline as the
-%   DJF warming check (see extract_nino34_plot_data.py).
+%   DJF check (see extract_nino34_plot_data.py).
 %
 %   FIG = PLOT_NINO34_BRANCHES(DATADIR, Name=Value) also takes:
 %     Lineages  - lineage names to plot, top to bottom, e.g.
 %                 ["enso_mcb_1011" "enso_mcb_1031"] (default: every
 %                 <lineage>_cases.csv in DATADIR, in name order)
 %     Highlight - "djf" (default) shades the DJF season (Dec-Feb) whose
-%                 warming started each branch; "overlap" shades the whole
+%                 event started each branch; "overlap" shades the whole
 %                 June-February period the parent and branch both ran;
 %                 "none" draws no bands
-%     Threshold - warming threshold in degrees C (default 1)
+%     Threshold - event threshold magnitude in degrees C (default 1)
 %     XLim      - [firstYear lastYear] (default [2030 2060], whatever years
 %                 the runs cover; [] fits the axis to the data instead)
 %     YLim      - (default [-5 5])
@@ -134,7 +134,7 @@ if opts.Highlight ~= "none"
         mcbStart = mcbYear + (cases.mcb_start_month(i) - 1) / 12;
         if opts.Highlight == "djf"
             % December of the MCB start year through February of the next:
-            % the season whose warming check started this branch.
+            % the season whose DJF check started this branch.
             band = mcbYear + [11 14] / 12;
         else
             band = mcbStart + [0 cases.mcb_months(i)] / 12;

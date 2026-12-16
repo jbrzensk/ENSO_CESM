@@ -54,6 +54,22 @@ def test_runs_orchestrator_with_configured_interpreter_from_workdir(fake_python,
     assert got["PWD"] == str(tmp_path)
 
 
+def test_runs_orchestrator_with_the_config_file_the_job_was_given(fake_python, tmp_path):
+    """Lineages with different configs (El Nino vs La Nina, different
+    members) run side by side from one checkout."""
+    exe, record = fake_python
+
+    result = run_wrapper({
+        "PBS_O_WORKDIR": str(tmp_path), "STATE_FILE": "/glade/state/lnso_1051.json",
+        "CONFIG_FILE": "/glade/lnso_1051.yaml", "ENSO_PYTHON": str(exe),
+    })
+
+    assert result.returncode == 0, result.stderr
+    assert read_record(record)["ARGS"] == (
+        "enso_mcb_orchestrator.py --state-file /glade/state/lnso_1051.json "
+        "--config-file /glade/lnso_1051.yaml")
+
+
 def test_does_not_put_the_conda_environment_on_path(fake_python, tmp_path):
     """CIME's scripts run under whatever `python` is first on PATH, and
     CESM 2.1.5's CIME imports `imp`, which Python 3.12 removed. If the

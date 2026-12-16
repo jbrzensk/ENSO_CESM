@@ -15,8 +15,12 @@ The workflow needs two things from the model installation. The first is a
 CESM~2.1.5 source tree (configuration key \texttt{tagdir}) whose
 atmosphere model, CAM, accepts the namelist variable
 \path{MCB_seeding_amt}. The second is a directory of CAM source
-modifications (\texttt{srcdir}) that implement the perturbation; every case
-copies them into its \path{SourceMods/src.cam}. Seeding is on when a case's
+modifications (\texttt{srcdir}) that implement the perturbation. A
+lineage's first case copies them into its \path{SourceMods/src.cam}, and
+each later case copies that directory from its parent. The region seeded
+differs between El Ni\~no and La Ni\~na lineages: it is set by a mask
+chosen by hand in the first case's source modifications, and so carries
+down the whole lineage. Seeding is on when a case's
 \path{user_nl_cam} sets \mbox{\texttt{MCB\_seeding\_amt = 1}} and off when it sets
 \mbox{\texttt{MCB\_seeding\_amt = 0}}. This report treats the perturbation itself as
 given and describes only how the workflow turns it on and off.
@@ -60,7 +64,8 @@ lists the settings of the current deployment.
 \begin{table}[t]
   \centering
   \caption{Simulation settings of the current deployment
-    (\texttt{enso\_mcb\_config.yaml} and the case-creation scripts).}
+    (\texttt{enso\_mcb\_config.yaml} and the case-creation scripts).
+    A La Ni\~na lineage differs only in its event and threshold.}
   \label{tab:setup}
   \begin{tabular}{@{}ll@{}}
     \toprule
@@ -72,7 +77,8 @@ lists the settings of the current deployment.
     Initial state & CESM2-LE member restart, hybrid start 2030-01-01 \\
     Lineage year & 1 March $Y$ to 1 March $Y{+}1$ (12 months) \\
     MCB period & 1 June $Y$ to 1 March $Y{+}1$ (9 months) \\
-    Warming threshold & DJF Ni\~no3.4 anomaly $\ge 1.0\,^{\circ}$C \\
+    Event threshold & DJF Ni\~no3.4 anomaly $\ge 1.0\,^{\circ}$C (El Ni\~no) \\
+     & or $\le -1.0\,^{\circ}$C (La Ni\~na) \\
     Baseline & 30 preceding DJF seasons of the same CESM2-LE member \\
     Last lineage year & 2060 \\
     \bottomrule

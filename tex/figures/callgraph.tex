@@ -13,7 +13,7 @@
       lab/.style={font=\tiny, fill=white, inner sep=1pt, align=center}]
 
     % row 0
-    \node[file] (yaml) at (1.55,0) {\texttt{enso\_mcb\_\allowbreak config.yaml}};
+    \node[file] (yaml) at (1.55,0) {lineage config\\ (\texttt{CONFIG\_FILE})};
     \node[prog] (wrap) at (4.9,0)
       {\texttt{orchestrator\_\allowbreak wrapper.sh}\\ PBS job script};
 
@@ -33,7 +33,7 @@
 
     % row 3: programs enso_mcb_jobs.py launches
     \node[prog] (clim) at (1.55,-5.25) {\texttt{build\_\allowbreak climatology.py}};
-    \node[prog] (check) at (4.9,-5.25) {\texttt{check\_warming.py}};
+    \node[prog] (check) at (4.9,-5.25) {\texttt{check\_warming.py} or\\ \texttt{check\_cooling.py}};
     \node[prog] (branch) at (8.25,-5.25) {\texttt{create\_branch\_\allowbreak case.sh}};
     \node[prog] (submit) at (11.6,-5.25) {CIME \texttt{case.submit}};
     \node[prog] (qsub) at (14.95,-5.25)
@@ -104,11 +104,15 @@
     next. A PBS job runs \texttt{orchestrator\_wrapper.sh}, which starts the
     orchestrator. The orchestrator imports four modules (solid arrows), and
     \texttt{enso\_mcb\_jobs.py} launches every external program (dashed
-    arrows). On an El Ni\~no cycle \texttt{create\_branch\_case.sh} creates
-    and builds the branch case; otherwise the existing case is resubmitted.
+    arrows). It runs \texttt{check\_warming.py} in an El Ni\~no lineage and
+    \texttt{check\_cooling.py} in a La Ni\~na lineage. On a cycle that finds
+    the event \texttt{create\_branch\_case.sh} creates and builds the branch
+    case, copying the parent case's source modifications; otherwise the
+    existing case is resubmitted.
     \texttt{case.submit} queues the CESM run job and its short-term archive
     job, which PBS starts after the run job succeeds (gray arrow). The cycle closes with \texttt{qsub}, which queues the next
-    orchestrator job to start only after that archive job succeeds. Dotted
+    orchestrator job, named after the lineage and given the same state and
+    configuration files, to start only after that archive job succeeds. Dotted
     arrows show the files each step reads or writes.}
   \label{fig:callgraph}
 \end{figure}

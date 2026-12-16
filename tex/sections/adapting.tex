@@ -6,20 +6,30 @@ common variations.
 
 \subsection{Settings in the configuration file}
 
-\path{enso_mcb_config.yaml} holds the ensemble identifier and CESM2-LE
-member ordinal, resolution, component set, PBS project and queue, the
-paths to the model, source modifications, cases, scratch space, SST
-archive and baseline cache, the forcing variant, the warming threshold
-(\path{warming_threshold_c}) and the last lineage year
-(\path{end_year}). Each lineage has its own state file, but every lineage
-run from one checkout shares one configuration: \path{orchestrator_wrapper.sh}
-always reads \path{enso_mcb_config.yaml} from the directory the chain was
-submitted from, whatever \texttt{-{}-config-file} was given at bootstrap.
-Lineages with different settings, such as different ensemble members,
-therefore each need their own checkout of the repository.
+A lineage's configuration file, a copy of \path{enso_mcb_config.yaml},
+holds the event, the ensemble identifier and CESM2-LE member ordinal,
+resolution, component set, PBS project and queue, the paths to the model,
+source modifications, cases, scratch space, SST archive and baseline
+cache, the forcing variant, the El Ni\~no and La Ni\~na thresholds
+(\path{warming_threshold_c}, \path{cooling_threshold_c}) and the last
+lineage year (\path{end_year}). The file is given at bootstrap, and every
+orchestrator job passes it on to the next with the state file, so
+lineages with different settings, such as different events or ensemble
+members, run side by side from one checkout. Setting up a new lineage
+needs no change outside its configuration file, apart from the region
+mask chosen by hand in its first case.
 Changing the resolution or component set also changes the build time, so
 the orchestrator's PBS request should be re-timed
 (Section~\ref{sec:pbs}).
+
+\subsection{The event}
+
+\texttt{EVENTS} in \path{enso_mcb_config.py} defines the two events. For
+each it names the configuration keys of its test script and threshold,
+the sign the threshold must have, the key under which the script reports
+its result, and the tag in the case names. Another event, for example one
+based on a different index, would be a new entry there and a new test
+script that prints the same kind of JSON.
 
 \subsection{Calendar of the cycle}
 
@@ -42,14 +52,14 @@ changes with them.
 \subsection{Detection region and season}
 
 The box is set by \path{NINO34_LAT_BOUNDS} and \path{NINO34_LON_BOUNDS} in
-\path{check_warming.py}. The season is defined in three places that must
-agree: \path{DJF_MONTHS} in \path{build_climatology.py} (the baseline's
-months, with \path{BASELINE_YEARS} its length), the months in
-\path{history_file_paths()} in \path{enso_mcb_orchestrator.py} (the
-history files tested), and \path{CLIMATOLOGY_SEASON} in
+\path{check_warming.py}; \path{check_cooling.py} imports them. The
+season is defined in three places that must agree: \path{DJF_MONTHS} in \path{build_climatology.py} (the baseline's
+months, with \path{BASELINE_YEARS} its length), the months of the
+history files tested, in \path{history_file_paths()} in
+\path{enso_mcb_orchestrator.py}, and \path{CLIMATOLOGY_SEASON} in
 \path{enso_mcb_jobs.py} (part of the cache file name, so that a cache built
 for one season is never read as another). \path{scan_warming_years.py}
-reuses the first of these but writes its own cache name with the season
+and \path{scan_cooling_years.py} reuse the first of these but write their own cache name with the season
 in it, and \path{extract_nino34_plot_data.py} assumes the MCB period from
 \path{MCB_MONTHS}. Both should be checked after such a change.
 
@@ -58,7 +68,7 @@ in it, and \path{extract_nino34_plot_data.py} assumes the MCB period from
 The workflow switches the intervention by writing one namelist line, in
 three places:
 \begin{itemize}
-  \item \path{create_ENSO_controller_case.sh} appends
+  \item \path{create_controller_case.sh} appends
     \texttt{MCB\_seeding\_amt = 0} to the first case's \path{user_nl_cam};
   \item \path{create_branch_case.sh} appends
     \texttt{MCB\_seeding\_amt = 1} when it is called with
@@ -73,6 +83,12 @@ file, for another component). \path{extract_nino34_plot_data.py} reads
 the same line to warn when a case's seeding does not match its assumed
 MCB period.
 
+The source modifications that implement the intervention come from
+\texttt{srcdir} only for a lineage's first case. Each branch copies
+\path{SourceMods/src.cam} from its parent, so an intervention that differs
+between lineages, such as the region seeded, is set once, by hand, in the
+first case.
+
 \subsection{System-specific parts}
 
 These parts are specific to Derecho and to the current deployment:
@@ -82,10 +98,10 @@ These parts are specific to Derecho and to the current deployment:
     \texttt{ENSO\_PYTHON} path;
   \item the default paths in \path{create_branch_case.sh}, which the
     orchestrator always overrides from the configuration;
-  \item the paths written directly into
-    \path{create_ENSO_controller_case.sh}, including the CESM2-LE restart
-    archive and \path{RUN_REFDIR=cesm2_init};
-  \item the case-name text \texttt{ENSO\_JJASONDJF\_375cm3}, which is
-    written into both case-creation scripts;
+  \item what is written directly into \path{create_controller_case.sh}:
+    the CESM2-LE restart archive, the start date, \path{RUN_REFDIR=cesm2_init}
+    and the default \texttt{ENSO\_PYTHON} path;
+  \item the case-name tags \texttt{ENSO\_JJASONDJF\_375cm3} and
+    \texttt{LNSO\_JJASONDJF\_375cm3}, set in \texttt{EVENTS};
   \item the CESM2-LE SST directory, \path{climatology_sst_dir}.
 \end{itemize}

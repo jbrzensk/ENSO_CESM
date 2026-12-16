@@ -2,7 +2,7 @@
 
 \subsection{Automated tests}
 
-The repository has a pytest suite of 149 tests in 12 files, which runs in
+The repository has a pytest suite of 195 tests in 14 files, which runs in
 seconds on any machine with the packages in \path{requirements.txt}:
 \begin{verbatim}
 python3 -m venv .venv
@@ -15,31 +15,40 @@ part is tested:
   \item \textbf{Decision logic.} \texttt{decide\_transition()} has no side
     effects, so its tests call it directly for every transition.
   \item \textbf{State and configuration.} Real files are written to and
-    read from a temporary directory.
+    read from a temporary directory, including configurations for each
+    event that are missing a key, name an unknown event or give a
+    threshold the wrong sign.
   \item \textbf{Detection and baseline.} \path{build_climatology.py},
-    \path{check_warming.py} and \path{scan_warming_years.py} run on
+    \path{check_warming.py}, \path{check_cooling.py} and the two preview
+    tools run on
     synthetic netCDF files that the tests write. These copy the archive's
     conventions: monthly means stamped at the end of their interval with a
     \path{time_bound} variable, seasons split across files, and history
-    files that carry only three-dimensional \texttt{TEMP}. One test
-    confirms that the preview tool's anomaly equals the warming test's for
-    the same season.
+    files that carry only three-dimensional \texttt{TEMP}. Tests confirm
+    that the preview tools' anomaly equals the tests' for the same season,
+    that both test scripts report the same anomaly, and that the
+    orchestrator reads each real script's result under the key that script
+    prints. Another confirms that a baseline build leaves a concurrent
+    build's temporary file alone.
   \item \textbf{Orchestrator.} The functions of \path{enso_mcb_jobs.py} are
     replaced with stand-ins that record their calls. The tests then check
-    each transition, what is written to the state file, and what is
-    recorded when a step fails.
+    each transition for both events, what is written to the state file,
+    what is passed to the next job (the configuration file's absolute path
+    and the lineage's job name), and what is recorded when a step fails.
   \item \textbf{Side effects.} In the tests of \path{enso_mcb_jobs.py},
     \texttt{subprocess.run} is replaced with a stand-in that records each
     command and returns output of the form CIME and PBS print. Several
     tests check that the job ID is taken from the \texttt{st\_archive}
     line of \texttt{case.submit}'s output, even when other lines contain
     archive paths.
-  \item \textbf{Shell scripts.} \path{create_branch_case.sh} runs with
-    \texttt{DRY\_RUN=1}, which prints each CIME command instead of running
-    it, inside a temporary directory. \path{orchestrator_wrapper.sh} runs
-    with a stand-in Python interpreter.
-    \path{create_ENSO_controller_case.sh}, which has no dry-run mode, is
-    checked by reading the namelist line it writes.
+  \item \textbf{Shell scripts.} Both case-creation scripts run inside a
+    temporary directory with \texttt{DRY\_RUN=1}, which prints each CIME
+    command instead of running it. The tests check the case names for each event, that a
+    branch copies its parent's source modifications and stops before
+    creating anything when there are none, and that the first case is
+    unseeded and takes its member and paths from the configuration file.
+    \path{orchestrator_wrapper.sh} runs with a stand-in Python interpreter,
+    with and without \texttt{CONFIG\_FILE}.
   \item \textbf{Plot data.} \path{extract_nino34_plot_data.py} is tested on
     a synthetic case tree. One test confirms that the DJF mean of its
     monthly anomalies equals the warming test's anomaly.
@@ -62,7 +71,10 @@ Those points were checked by hand on Derecho, as recorded in
     history files;
   \item 2026-11-04: that those files carry \texttt{TEMP} and no
     two-dimensional \texttt{SST}. The first real warming test failed on
-    exactly this before the code was changed to read \texttt{TEMP}.
+    exactly this before the code was changed to read \texttt{TEMP};
+  \item 2026-12-16: a 2030-01-01 restart set in the CESM2-LE archive for
+    \texttt{LE2-1051.003}, the member of the first La Ni\~na lineage.
 \end{itemize}
 Figure~\ref{fig:results1091} (Section~\ref{sec:tools}) shows one lineage
-produced on Derecho, with eleven branches between 2031 and 2058.
+produced on Derecho, with eleven branches between 2031 and 2058. When this
+report was written, no La Ni\~na lineage had yet run through the cycle.

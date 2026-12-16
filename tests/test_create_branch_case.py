@@ -16,6 +16,15 @@ BASE_ENV = {
 }
 
 
+def make_parent_sourcemods(caseroot, refcase):
+    """The parent case's SourceMods/src.cam, holding the MCB mods (and the
+    region mask chosen by hand in the lineage's first case)."""
+    src_cam = caseroot / refcase / "SourceMods" / "src.cam"
+    src_cam.mkdir(parents=True)
+    (src_cam / "mcb_region_mask.F90").write_text("! La Nina mask\n")
+    return src_cam
+
+
 @pytest.fixture
 def run_script(tmp_path):
     """Runs create_branch_case.sh in DRY_RUN mode, isolated under tmp_path.
@@ -29,8 +38,13 @@ def run_script(tmp_path):
     exercise a real collision (see
     test_fails_before_mutating_anything_when_case_dir_exists) can still
     override CASEROOT explicitly; env_overrides always wins.
+
+    The parent case's SourceMods are created under the sandbox CASEROOT
+    unless `with_parent=False`.
     """
-    def _run_script(env_overrides):
+    def _run_script(env_overrides, with_parent=True):
+        if with_parent and "REFCASE" in env_overrides:
+            make_parent_sourcemods(tmp_path / "cases", env_overrides["REFCASE"])
         env = os.environ.copy()
         env["DRY_RUN"] = "1"
         env["CASEROOT"] = str(tmp_path / "cases")
@@ -166,3 +180,47 @@ def test_fails_clearly_when_required_var_missing(run_script):
 
     assert result.returncode != 0
     assert "REFCASE" in result.stderr
+
+
+def test_run_name_uses_the_configured_case_tag(run_script):
+    """A La Nina lineage's branches must not share names (and case and
+    archive directories) with an El Nino lineage of the same member."""
+    env = dict(BASE_ENV, CASE_TAG="LNSO_JJASONDJF_375cm3")
+
+    result = run_script(env)
+
+    assert result.returncode == 0, result.stderr
+    casedir_line = [line for line in result.stdout.splitlines()
+                    if line.startswith("CASEDIR=")][-1]
+    assert casedir_line.endswith(
+        "b.e21.BSSP370smbb.f09_g17.LNSO_JJASONDJF_375cm3.1051.branch.009")
+
+
+def test_sourcemods_come_from_the_parent_case_not_srcdir(run_script, tmp_path):
+    """The region mask is chosen by hand in a lineage's first case, so every
+    branch must carry its parent's SourceMods down the lineage."""
+    srcdir = tmp_path / "MCB_mods"
+    srcdir.mkdir()
+    (srcdir / "default_mask.F90").write_text("! El Nino mask\n")
+    env = dict(BASE_ENV, SRCDIR=str(srcdir))
+
+    result = run_script(env)
+
+    assert result.returncode == 0, result.stderr
+    parent = tmp_path / "cases" / BASE_ENV["REFCASE"] / "SourceMods" / "src.cam"
+    assert f"DRYRUN: cp {parent}/mcb_region_mask.F90 SourceMods/src.cam/." in result.stdout
+    assert "default_mask.F90" not in result.stdout
+
+
+@pytest.mark.parametrize("parent_state", ["missing", "empty"])
+def test_fails_before_mutating_anything_without_parent_sourcemods(
+        run_script, tmp_path, parent_state):
+    parent = tmp_path / "cases" / BASE_ENV["REFCASE"] / "SourceMods" / "src.cam"
+    if parent_state == "empty":
+        parent.mkdir(parents=True)
+
+    result = run_script(BASE_ENV, with_parent=False)
+
+    assert result.returncode != 0
+    assert str(parent) in result.stderr
+    assert "create_newcase" not in result.stdout

@@ -15,6 +15,7 @@ import glob
 import json
 import os
 import re
+import socket
 import sys
 
 import numpy as np
@@ -49,7 +50,7 @@ def find_sst_files(sst_dir: str, member: str, variant: str,
     silently pulls data from a different CESM2-LE forcing variant (the
     archive holds both a "cmip6" and an "smbb" ensemble for the same
     member numbers) — this experiment's own scripts are all built on the
-    "smbb" variant (see create_ENSO_controller_case.sh's refcase), so
+    "smbb" variant (see create_controller_case.sh's refcase), so
     matching the wrong one would mean either a hard failure (both present,
     "duplicate" month errors) or a silently-wrong background trajectory
     (only the other one present).
@@ -153,9 +154,17 @@ def build_climatology(sst_dir: str, member: str, variant: str, year: int,
     # Write to a sibling temp file and rename into place atomically, so a job
     # killed mid-write (PBS walltime, node failure) never leaves a truncated
     # file at output_path for a later cycle to pick up as if it were valid.
-    tmp_path = output_path + ".tmp"
-    out.to_netcdf(tmp_path)
-    os.replace(tmp_path, output_path)
+    # The temp name is unique to this build (host and process): lineages
+    # started from the same member share the cache and may build the same
+    # season at the same time.
+    tmp_path = f"{output_path}.{socket.gethostname()}.{os.getpid()}.tmp"
+    try:
+        out.to_netcdf(tmp_path)
+        os.replace(tmp_path, output_path)
+    except BaseException:
+        if os.path.exists(tmp_path):
+            os.remove(tmp_path)
+        raise
 
 
 def main() -> None:

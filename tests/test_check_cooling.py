@@ -85,3 +85,24 @@ def test_cli_fails_clearly_on_missing_history_file(tmp_path):
 
     assert result.returncode == 1
     assert "error" in json.loads(result.stderr)
+
+
+@pytest.mark.parametrize("event_name, djf_values, script", [
+    ("el_nino", (28.5, 28.7, 28.9), WARMING_SCRIPT),   # anomaly +1.2 C
+    ("la_nina", (26.1, 26.3, 26.5), SCRIPT),           # anomaly -1.2 C
+])
+def test_the_cycle_reads_each_events_verdict_from_its_real_check_script(
+        tmp_path, event_name, djf_values, script):
+    """The orchestrator looks up the verdict under the event's result key;
+    it must be the key the real script prints."""
+    import enso_mcb_jobs as jobs
+    from enso_mcb_config import EVENTS
+    from enso_mcb_orchestrator import event_detected
+
+    event = EVENTS[event_name]
+    threshold = 1.0 if event_name == "el_nino" else -1.0
+    result = jobs.run_event_check(sys.executable, script, make_djf_files(tmp_path, djf_values),
+                                  make_climatology(tmp_path), 2054, threshold)
+
+    assert result["anomaly_c"] == pytest.approx(1.2 if event_name == "el_nino" else -1.2)
+    assert event_detected(result, event.result_key, script) is True

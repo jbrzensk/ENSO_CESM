@@ -29,9 +29,12 @@ the repository are:
 
 \section{Configuration reference}\label{app:config}
 
-Every key below must be present in \path{enso_mcb_config.yaml}; the
-orchestrator stops if one is missing. Values in parentheses are the current
-deployment's.
+Every key below must be present in a lineage's configuration file
+(\path{enso_mcb_config.yaml} is the template), with three exceptions:
+\texttt{event} defaults to \texttt{el\_nino}; only the chosen event's
+threshold and test script are needed; and \texttt{srcdir} is read only by
+\path{create_controller_case.sh}. The orchestrator stops if a key it needs
+is missing. Values in parentheses are the current deployment's.
 
 \begin{center}
   \small
@@ -39,6 +42,8 @@ deployment's.
     \toprule
     Key & Meaning \\
     \midrule
+    \path{event} & \texttt{el\_nino} or \texttt{la\_nina}: the test run
+      each year and the tag in case names (\texttt{el\_nino}) \\
     \path{ens} & Ensemble identifier, used in case names and the CESM2-LE
       member name (\texttt{"1091"}) \\
     \path{climatology_member_ordinal} & Ordinal of the CESM2-LE member
@@ -51,7 +56,8 @@ deployment's.
     \path{orchestrator_queue} & PBS queue for orchestrator jobs, passed as
       \texttt{qsub -q} (\texttt{main}) \\
     \path{tagdir} & CESM source tree whose \texttt{create\_newcase} is used \\
-    \path{srcdir} & CAM source modifications copied into every case \\
+    \path{srcdir} & CAM source modifications copied into the lineage's
+      first case; each branch copies its parent's \\
     \path{caseroot} & Directory holding the case directories \\
     \path{scratchroot} & Root of the run directories and the short-term
       archive \\
@@ -61,13 +67,16 @@ deployment's.
       variant in those file names (\texttt{smbb}) \\
     \path{climatology_cache_dir} & Where baselines are cached \\
     \path{warming_threshold_c} & El Ni\~no threshold for the DJF anomaly,
-      $^{\circ}$C (1.0) \\
+      $^{\circ}$C; must be positive (1.0) \\
+    \path{cooling_threshold_c} & La Ni\~na threshold for the DJF anomaly,
+      $^{\circ}$C; must be negative ($-1.0$) \\
     \path{end_year} & Last lineage year (2060) \\
     \path{python_exe} & Absolute path of the Python interpreter that runs
       the subprocesses; must match \texttt{ENSO\_PYTHON} in
       \path{orchestrator_wrapper.sh} \\
     \path{build_climatology_script} & Path of \path{build_climatology.py} \\
     \path{check_warming_script} & Path of \path{check_warming.py} \\
+    \path{check_cooling_script} & Path of \path{check_cooling.py} \\
     \path{create_branch_case_script} & Path of \path{create_branch_case.sh} \\
     \path{orchestrator_wrapper_script} & Path of
       \path{orchestrator_wrapper.sh} \\
@@ -81,11 +90,19 @@ All commands run from the repository checkout, with the
 \texttt{ENSO\_Control} interpreter called by its absolute path (written
 \texttt{<python>} here) and no environment activated.
 
+\paragraph{Create a lineage's first case} (Section~\ref{sec:running}),
+then set its region mask by hand and build it:
+{\small
+\begin{verbatim}
+bash create_controller_case.sh <config>
+\end{verbatim}
+}
+
 \paragraph{Bootstrap a lineage} (Section~\ref{sec:running}):
 {\small
 \begin{verbatim}
 <python> enso_mcb_orchestrator.py --state-file <repo>/state/<lineage>.json \
-    --config-file enso_mcb_config.yaml --bootstrap --lineage-name <lineage> \
+    --config-file <config> --bootstrap --lineage-name <lineage> \
     --initial-refcase <first case> --start-year <Y> --stop-n <months> \
     --branch-number 0
 \end{verbatim}
@@ -97,7 +114,7 @@ runbook describes:
 {\small
 \begin{verbatim}
 <python> enso_mcb_orchestrator.py --state-file <repo>/state/<lineage>.json \
-    --config-file enso_mcb_config.yaml
+    --config-file <config>
 \end{verbatim}
 }
 
@@ -105,8 +122,10 @@ runbook describes:
 already queued or running:
 {\small
 \begin{verbatim}
-qsub -W depend=afterok:<st_archive job id> -A <project> -q <queue> \
-     -v STATE_FILE=<repo>/state/<lineage>.json orchestrator_wrapper.sh
+qsub -W depend=afterok:<st_archive job id> -N <lineage> \
+     -A <project> -q <queue> \
+     -v STATE_FILE=<repo>/state/<lineage>.json,CONFIG_FILE=<repo>/<config> \
+     orchestrator_wrapper.sh
 \end{verbatim}
 }
 

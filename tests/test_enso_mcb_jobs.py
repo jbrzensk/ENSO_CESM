@@ -29,8 +29,9 @@ CREATE_BRANCH_ARGS = (
     "create_branch_case.sh", "1051", "refcase-1", 9, "2054-06-01", 3, True,
     "/glade/work/jabrzenski/cases",
     "f09_g17", "BSSP370smbb", "UCSD0083",
-    "/glade/work/jabrzenski/MCB_mods", "/glade/work/jabrzenski/cesm_tags/cesm2.1.5",
+    "/glade/work/jabrzenski/cesm_tags/cesm2.1.5",
     "/glade/derecho/scratch/jabrzenski",
+    "LNSO_JJASONDJF_375cm3",
 )
 
 
@@ -243,6 +244,7 @@ def test_submit_orchestrator_self_failure_error_includes_qsub_stderr(monkeypatch
     with pytest.raises(RuntimeError, match="Unknown queue"):
         jobs.submit_orchestrator_self(
             "orchestrator_wrapper.sh", "55555", "/glade/work/state.json",
+            "/glade/work/lnso_1051.yaml",
         )
 
 
@@ -332,7 +334,7 @@ def test_build_climatology_raises_on_nonzero_exit(monkeypatch, tmp_path):
 HIST_FILES = ["hist.2054-12.nc", "hist.2055-01.nc", "hist.2055-02.nc"]
 
 
-def test_run_check_warming_parses_json_stdout(monkeypatch):
+def test_run_event_check_parses_json_stdout(monkeypatch):
     captured = {}
 
     def fake_run(cmd, capture_output, text):
@@ -344,7 +346,7 @@ def test_run_check_warming_parses_json_stdout(monkeypatch):
 
     monkeypatch.setattr(subprocess, "run", fake_run)
 
-    result = jobs.run_check_warming("python3", "check_warming.py", HIST_FILES, "clim.nc", 2054, 1.0)
+    result = jobs.run_event_check("python3", "check_warming.py", HIST_FILES, "clim.nc", 2054, 1.0)
 
     assert result == {"year": 2054, "anomaly_c": 1.3, "warming": True}
     assert captured["cmd"] == [
@@ -355,14 +357,50 @@ def test_run_check_warming_parses_json_stdout(monkeypatch):
     ]
 
 
-def test_run_check_warming_raises_on_nonzero_exit(monkeypatch):
+def test_run_event_check_raises_on_nonzero_exit(monkeypatch):
     def fake_run(cmd, capture_output, text):
         return FakeCompletedProcess(stderr="boom", returncode=1)
 
     monkeypatch.setattr(subprocess, "run", fake_run)
 
     with pytest.raises(RuntimeError, match="boom"):
-        jobs.run_check_warming("python3", "check_warming.py", HIST_FILES, "clim.nc", 2054, 1.0)
+        jobs.run_event_check("python3", "check_warming.py", HIST_FILES, "clim.nc", 2054, 1.0)
+
+
+def test_run_event_check_runs_the_cooling_check_with_a_negative_threshold(monkeypatch):
+    captured = {}
+
+    def fake_run(cmd, capture_output, text):
+        captured["cmd"] = cmd
+        return FakeCompletedProcess(
+            stdout=json.dumps({"year": 2054, "anomaly_c": -1.2, "cooling": True}),
+            returncode=0,
+        )
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+    result = jobs.run_event_check("python3", "check_cooling.py", HIST_FILES, "clim.nc", 2054, -1.0)
+
+    assert result == {"year": 2054, "anomaly_c": -1.2, "cooling": True}
+    assert captured["cmd"] == [
+        "python3", "check_cooling.py",
+        "--history-files", *HIST_FILES,
+        "--climatology-file", "clim.nc",
+        "--year", "2054", "--threshold", "-1.0",
+    ]
+
+
+def test_run_event_check_failure_names_the_script_that_failed(monkeypatch):
+    """The message becomes the lineage's failure_reason, so it must name the
+    check that actually ran."""
+    def fake_run(cmd, capture_output, text):
+        return FakeCompletedProcess(stderr="missing history file", returncode=1)
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+    with pytest.raises(RuntimeError, match="check_cooling.py failed"):
+        jobs.run_event_check("python3", "/repo/check_cooling.py", HIST_FILES, "clim.nc",
+                             2054, -1.0)
 
 
 def test_create_branch_case_returns_parsed_casedir(monkeypatch):
@@ -403,7 +441,7 @@ def test_create_branch_case_passes_every_configurable_variable(monkeypatch):
     assert env["RESOLN"] == "f09_g17"
     assert env["COMPSET"] == "BSSP370smbb"
     assert env["PROJECT"] == "UCSD0083"
-    assert env["SRCDIR"] == "/glade/work/jabrzenski/MCB_mods"
+    assert env["CASE_TAG"] == "LNSO_JJASONDJF_375cm3"
     assert env["TAGDIR"] == "/glade/work/jabrzenski/cesm_tags/cesm2.1.5"
     assert env["CASEROOT"] == "/glade/work/jabrzenski/cases"
     assert env["SCRATCHROOT"] == "/glade/derecho/scratch/jabrzenski"
@@ -424,6 +462,7 @@ def test_create_branch_case_configured_values_override_ambient_environment(monke
     monkeypatch.setenv("CASEROOT", "/wrong/caseroot")
     monkeypatch.setenv("SCRATCHROOT", "/wrong/scratch")
     monkeypatch.setenv("MCB_ON", "0")
+    monkeypatch.setenv("CASE_TAG", "ENSO_JJASONDJF_375cm3")
     monkeypatch.setenv("DRY_RUN", "1")
 
     jobs.create_branch_case(*CREATE_BRANCH_ARGS)
@@ -433,6 +472,7 @@ def test_create_branch_case_configured_values_override_ambient_environment(monke
     assert env["CASEROOT"] == "/glade/work/jabrzenski/cases"
     assert env["SCRATCHROOT"] == "/glade/derecho/scratch/jabrzenski"
     assert env["MCB_ON"] == "1"
+    assert env["CASE_TAG"] == "LNSO_JJASONDJF_375cm3"
     assert "DRY_RUN" not in env
 
 
@@ -483,11 +523,13 @@ def test_submit_orchestrator_self_builds_qsub_dependency_command(monkeypatch):
 
     job_id = jobs.submit_orchestrator_self(
         "orchestrator_wrapper.sh", "55555", "/glade/work/state.json",
+        "/glade/work/lnso_1051.yaml",
     )
 
     assert captured["cmd"] == [
         "qsub", "-W", "depend=afterok:55555",
-        "-v", "STATE_FILE=/glade/work/state.json", "orchestrator_wrapper.sh",
+        "-v", "STATE_FILE=/glade/work/state.json,CONFIG_FILE=/glade/work/lnso_1051.yaml",
+        "orchestrator_wrapper.sh",
     ]
     assert job_id == "66666.derecho"
 
@@ -503,14 +545,66 @@ def test_submit_orchestrator_self_passes_project_and_queue_when_given(monkeypatc
 
     jobs.submit_orchestrator_self(
         "orchestrator_wrapper.sh", "55555", "/glade/work/state.json",
-        project="UCSD0083", queue="develop",
+        "/glade/work/enso_mcb_config.yaml", project="UCSD0083", queue="develop",
     )
 
     assert captured["cmd"] == [
         "qsub", "-W", "depend=afterok:55555",
         "-A", "UCSD0083", "-q", "develop",
-        "-v", "STATE_FILE=/glade/work/state.json", "orchestrator_wrapper.sh",
+        "-v", "STATE_FILE=/glade/work/state.json,CONFIG_FILE=/glade/work/enso_mcb_config.yaml",
+        "orchestrator_wrapper.sh",
     ]
+
+
+def test_submit_orchestrator_self_names_the_job_after_the_lineage(monkeypatch):
+    """With several lineages queued, qstat and the job's log file
+    (<name>.o<jobid>) must say which lineage each job belongs to."""
+    calls = []
+    monkeypatch.setattr(subprocess, "run", make_fake_run(
+        calls, lambda cmd, cwd, env: FakeCompletedProcess(stdout="66666.derecho\n")))
+
+    jobs.submit_orchestrator_self(
+        "orchestrator_wrapper.sh", "55555", "/glade/work/state.json",
+        "/glade/work/lnso_1051.yaml", job_name="lnso_mcb_1051")
+
+    cmd = calls[0][0]
+    assert cmd[cmd.index("-N") + 1] == "lnso_mcb_1051"
+
+
+@pytest.mark.parametrize("lineage_name, job_name", [
+    ("lnso mcb/1051", "lnso_mcb_1051"),   # PBS rejects spaces and slashes
+    ("1051_lnso", "lineage_1051_lnso"),   # and a name not starting with a letter
+])
+def test_submit_orchestrator_self_makes_the_lineage_name_a_valid_job_name(
+        monkeypatch, lineage_name, job_name):
+    calls = []
+    monkeypatch.setattr(subprocess, "run", make_fake_run(
+        calls, lambda cmd, cwd, env: FakeCompletedProcess(stdout="66666.derecho\n")))
+
+    jobs.submit_orchestrator_self(
+        "orchestrator_wrapper.sh", "55555", "/glade/work/state.json",
+        "/glade/work/lnso_1051.yaml", job_name=lineage_name)
+
+    cmd = calls[0][0]
+    assert cmd[cmd.index("-N") + 1] == job_name
+
+
+@pytest.mark.parametrize("state_file, config_file", [
+    ("/glade/work/state,1.json", "/glade/work/enso_mcb_config.yaml"),
+    ("/glade/work/state.json", "/glade/work/a,b.yaml"),
+])
+def test_submit_orchestrator_self_refuses_a_path_containing_a_comma(
+        monkeypatch, state_file, config_file):
+    """qsub -v splits its list on commas, so the next job would get a
+    truncated path and a stray variable."""
+    calls = []
+    monkeypatch.setattr(subprocess, "run", make_fake_run(calls))
+
+    with pytest.raises(ValueError, match="comma"):
+        jobs.submit_orchestrator_self(
+            "orchestrator_wrapper.sh", "55555", state_file, config_file)
+
+    assert calls == []
 
 
 def make_restart_dirs(rest_dir, names):

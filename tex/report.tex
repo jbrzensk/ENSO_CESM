@@ -17,7 +17,7 @@
 \bibliographystyle{plainnat}
 
 \title{An automated, event-triggered branching workflow for\\
-  Marine Cloud Brightening experiments on El Ni\~no in CESM2}
+  Marine Cloud Brightening experiments on El Ni\~no and La Ni\~na in CESM2}
 \author{Author One\\ \small Institution One
   \and Author Two\\ \small Institution Two}
 \date{\today}
@@ -38,8 +38,10 @@
   30-season baseline. If the anomaly reaches 1.0\,$^{\circ}$C, it creates a
   branch case from that year's 1~June restart with MCB switched on for June
   through February, then switches seeding off and lets the branch continue
-  as the lineage. Each PBS job submits its successor, so the chain runs
-  unattended. We describe the rationale, the software and how its parts call
+  as the lineage. A lineage can instead watch for La Ni\~na, an anomaly at
+  or below $-1.0\,^{\circ}$C, by a change to its configuration file alone.
+  Each PBS job submits its successor, so the chain runs unattended, and
+  several lineages can run side by side. We describe the rationale, the software and how its parts call
   one another, how to run and adapt it, how it was tested, and its
   limitations.
 \end{abstract}

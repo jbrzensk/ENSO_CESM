@@ -4,7 +4,9 @@ A lineage year Y is the 12-month segment from Mar 1 Y to Mar 1 Y+1, so it
 ends right after DJF season Y (Dec Y, Jan Y+1, Feb Y+1):
 
 RUNNING (segment Mar Y -> Mar Y+1 finished)
-  -> DJF Y Nino3.4 anomaly >= threshold:
+  -> the configured event was detected in DJF Y (El Nino: Nino3.4 anomaly
+     at or above the warming threshold; La Nina: at or below the cooling
+     threshold):
        new branch case from the Y-06-01 restart, MCB on for JJASONDJF
        (STOP_N=9, ending Mar 1 Y+1)                       -> MCB_ON, year Y
   -> otherwise: resubmit the same case for Mar Y+1 -> Mar Y+2
@@ -37,11 +39,11 @@ class Transition:
     next_year: int
 
 
-def decide_transition(state: CycleState, warming_result: Optional[dict], end_year: int) -> Transition:
+def decide_transition(state: CycleState, event_detected: Optional[bool], end_year: int) -> Transition:
     if state.stage == Stage.RUNNING:
-        if warming_result is None:
-            raise ValueError("warming_result is required when stage is RUNNING")
-        if warming_result["warming"]:
+        if event_detected is None:
+            raise ValueError("event_detected is required when stage is RUNNING")
+        if event_detected:
             return Transition(
                 action="branch_mcb_on",
                 next_stage=Stage.MCB_ON,

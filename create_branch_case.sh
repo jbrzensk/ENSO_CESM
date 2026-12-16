@@ -13,7 +13,13 @@ set -euo pipefail
 #
 # Optional environment variables (fall back to the current experiment's
 # defaults if unset):
-#   RESOLN, COMPSET, PROJECT, SRCDIR, TAGDIR, CASEROOT, SCRATCHROOT
+#   RESOLN, COMPSET, PROJECT, TAGDIR, CASEROOT, SCRATCHROOT
+#   CASE_TAG      - the experiment's part of the case name: ENSO_JJASONDJF_375cm3
+#                   (El Nino lineages) or LNSO_JJASONDJF_375cm3 (La Nina)
+#
+# SourceMods/src.cam is copied from the parent case ($CASEROOT/$REFCASE), so
+# the MCB mods and region mask chosen by hand in a lineage's first case carry
+# down to every branch.
 #
 # Creates, configures and *builds* the case. On success, prints
 # "CASEDIR=<path>" as the last line of stdout.
@@ -29,20 +35,21 @@ set -euo pipefail
 RESOLN="${RESOLN:-f09_g17}"
 COMPSET="${COMPSET:-BSSP370smbb}"
 PROJECT="${PROJECT:-UCSD0083}"
-SRCDIR="${SRCDIR:-/glade/work/jabrzenski/cases/ENSO_walker/MCB_mods}"
 TAGDIR="${TAGDIR:-/glade/u/home/jabrzenski/CESM/cesm2.1.5+MCBnl}"
 CASEROOT="${CASEROOT:-/glade/work/jabrzenski/cases/ENSO_walker}"
 SCRATCHROOT="${SCRATCHROOT:-/glade/derecho/scratch/jabrzenski}"
+CASE_TAG="${CASE_TAG:-ENSO_JJASONDJF_375cm3}"
 
 # 10# forces base-10: an already-zero-padded BRANCH_NUMBER like "009" would
 # otherwise be parsed as octal (and "008"/"009" are invalid octal, a hard error).
 BRANCH_SUFFIX=$(printf "%03d" "$((10#$BRANCH_NUMBER))")
-RUNNAME="b.e21.${COMPSET}.${RESOLN}.ENSO_JJASONDJF_375cm3.${ENS}.branch.${BRANCH_SUFFIX}"
+RUNNAME="b.e21.${COMPSET}.${RESOLN}.${CASE_TAG}.${ENS}.branch.${BRANCH_SUFFIX}"
 
 CASEDIR="$CASEROOT/$RUNNAME"
 RUNDIR="$SCRATCHROOT/$RUNNAME/run"
 ARCHIVEDIR="$SCRATCHROOT/archive/$RUNNAME/"
 ICSDIR="$SCRATCHROOT/archive/$REFCASE/rest/${STARTDATE}-00000"
+PARENT_SRCMODS="$CASEROOT/$REFCASE/SourceMods/src.cam"
 
 # Fail before mutating anything if the case directory already exists. This
 # script is not resumable: a re-run against a half-created case would
@@ -52,6 +59,15 @@ if [ -e "$CASEDIR" ]; then
   echo "       This script cannot resume a partially-created case. Inspect it," >&2
   echo "       and if it is an incomplete leftover, 'rm -rf $CASEDIR' (and the" >&2
   echo "       matching run directory $RUNDIR) before retrying." >&2
+  exit 1
+fi
+
+# A branch without its parent's SourceMods would build without MCB, or with
+# the wrong region mask, so stop before creating anything.
+if [ ! -d "$PARENT_SRCMODS" ] || [ -z "$(ls -A "$PARENT_SRCMODS")" ]; then
+  echo "ERROR: parent case has no SourceMods to copy: $PARENT_SRCMODS" >&2
+  echo "       Branches take the MCB mods and region mask from the case they" >&2
+  echo "       branch from; check that $REFCASE exists under $CASEROOT." >&2
   exit 1
 fi
 
@@ -106,7 +122,7 @@ echo "##### setting up case $RUNNAME #####"
   run ./case.setup --reset
   run ./preview_namelists
 
-  run cp "$SRCDIR"/* SourceMods/src.cam/.
+  run cp "$PARENT_SRCMODS"/* SourceMods/src.cam/.
 
   if [ "$MCB_ON" = "1" ]; then
     if [ "${DRY_RUN:-0}" = "1" ]; then

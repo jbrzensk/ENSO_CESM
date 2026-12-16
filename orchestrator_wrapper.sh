@@ -21,15 +21,23 @@
 # ./case.build synchronously inside this job — hence sizing for the build,
 # not the common case.
 #
-# The -A (project) and -q (queue) values above are defaults; the orchestrator
-# passes `qsub -A <project> -q <orchestrator_queue>` from enso_mcb_config.yaml
-# when chaining the next job, which overrides these lines.
+# The -N (name), -A (project) and -q (queue) values above are defaults; the
+# orchestrator passes `qsub -N <lineage> -A <project> -q <orchestrator_queue>`
+# when chaining the next job, from the lineage's state file and config file,
+# which overrides these lines. Each lineage's jobs and their logs
+# (<lineage>.o<jobid>) therefore carry the lineage's name.
 
 set -euo pipefail
 
 cd "$PBS_O_WORKDIR"
 
 : "${STATE_FILE:?STATE_FILE must be set (pass via qsub -v STATE_FILE=...)}"
+
+# Each lineage's config file (El Nino or La Nina, ensemble member) travels
+# with its state file, so several lineages can run from one checkout. Jobs
+# queued before CONFIG_FILE existed carry only STATE_FILE and keep reading
+# the original config.
+CONFIG_FILE="${CONFIG_FILE:-enso_mcb_config.yaml}"
 
 # The pipeline needs xarray/netCDF4/PyYAML, which live in the "ENSO_Control"
 # conda environment, not the bare system python3. Run that environment's
@@ -47,4 +55,4 @@ if [ ! -x "$ENSO_PYTHON" ]; then
   exit 1
 fi
 
-"$ENSO_PYTHON" enso_mcb_orchestrator.py --state-file "$STATE_FILE" --config-file enso_mcb_config.yaml
+"$ENSO_PYTHON" enso_mcb_orchestrator.py --state-file "$STATE_FILE" --config-file "$CONFIG_FILE"

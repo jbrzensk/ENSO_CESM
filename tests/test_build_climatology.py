@@ -333,3 +333,24 @@ def test_build_climatology_does_not_leave_a_truncated_file_key(tmp_path):
 
     assert output_path.exists()
     assert not (tmp_path / "climatology.nc.tmp").exists()
+
+
+def test_build_climatology_leaves_another_builds_temp_file_alone(tmp_path):
+    """Two lineages started from the same member (an El Nino and a La Nina
+    lineage) share one cache file and may build the same season at once.
+    Neither build may write over, or rename away, the other's temp file."""
+    member = "LE2-1011.001"
+    make_synthetic_sst_file(tmp_path / sst_filename("BSSP370smbb", member, 2015, 31),
+                             2015, 31, {k: 21.0 for k in range(2015, 2045)})
+    output_path = tmp_path / "climatology.nc"
+    other_build = tmp_path / "climatology.nc.tmp"
+    other_build.write_bytes(b"another job's half-written file")
+
+    build_climatology(str(tmp_path), member, "smbb", 2045, str(output_path))
+
+    assert other_build.read_bytes() == b"another job's half-written file"
+    with xr.open_dataset(output_path) as ds:
+        assert float(ds["SST"].values[INSIDE_BOX][0]) == pytest.approx(21.0)
+    leftovers = sorted(p.name for p in tmp_path.iterdir()
+                       if p.name.startswith("climatology.nc") and p != output_path)
+    assert leftovers == ["climatology.nc.tmp"]

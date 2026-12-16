@@ -1,7 +1,8 @@
 # ENSO-MCB Automation Runbook
 
 This is the operator's guide to bootstrapping, monitoring, and recovering
-the automated ENSO-MCB PBS job chain. [WORKFLOW.md](../WORKFLOW.md)
+the automated ENSO-MCB PBS job chain, for El Niño and La Niña lineages
+alike. [WORKFLOW.md](../WORKFLOW.md)
 explains how the cycle works, and the technical report in `tex/` describes
 the whole workflow. The original design spec,
 `docs/superpowers/specs/2026-08-17-enso-mcb-automation-design.md`,
@@ -10,7 +11,16 @@ check; read it as history.
 
 ## Pre-flight checklist (do this once, before the first bootstrap)
 
-1. Fill in `enso_mcb_config.yaml`:
+1. Fill in the lineage's config file. Each lineage has its own: copy
+   `enso_mcb_config.yaml` (for example to `lnso_mcb_1051.yaml`) and set
+   - `event`: `"el_nino"` (DJF anomaly at or above `warming_threshold_c`,
+     checked by `check_warming.py`) or `"la_nina"` (at or below
+     `cooling_threshold_c`, checked by `check_cooling.py`). A config
+     without `event` is El Niño. Loading the config rejects any other
+     value, and a threshold of the wrong sign.
+   - `ens` and `climatology_member_ordinal`: the CESM2-LE member
+     `LE2-{ens}.{climatology_member_ordinal}` the lineage starts from and
+     takes its baseline from (see below).
    - `climatology_sst_dir`: confirmed to be
      `/glade/campaign/collections/gdex/data/d651056/CESM2-LE/ocn/proc/tseries/month_1/SST`
      — the CESM2-LE archive of monthly SST tseries files (one file per
@@ -28,8 +38,8 @@ check; read it as history.
    - `climatology_forcing_variant`: CESM2-LE ships two forcing ensembles
      under the same member numbers ("cmip6", the full ensemble, and
      "smbb", the biomass-burning variant this experiment actually uses —
-     matching `compset: BSSP370smbb` above and the refcase in
-     `create_ENSO_controller_case.sh`). **Before first use, `ls` the
+     matching `compset: BSSP370smbb` above and the refcase
+     `create_controller_case.sh` builds). **Before first use, `ls` the
      `climatology_sst_dir` for each of this deployment's `ens` values and
      confirm an `LE2-{ens}.{ordinal}` member matching the `smbb` variant
      actually exists** — CESM2-LE's macro-initialization scheme pairs
@@ -71,7 +81,8 @@ check; read it as history.
      deleting any already-built files in this directory before the next
      cycle — nothing detects staleness automatically.
    - Confirm `caseroot`, `scratchroot`, `srcdir`, `tagdir` match your
-     actual Derecho paths.
+     actual Derecho paths. Only the lineage's first case reads `srcdir`;
+     every MCB branch copies `SourceMods/src.cam` from its parent case.
 
 2. Verify short-term archiving is on for your initial reference case
    (the case you'll pass as `--initial-refcase`):
@@ -150,7 +161,7 @@ check; read it as history.
    ```
 
 4. Confirm the PBS queue for the orchestrator job itself
-   (`orchestrator_queue` in `enso_mcb_config.yaml`, default `main`).
+   (`orchestrator_queue` in the config file, default `main`).
    The orchestrator job is short (about a minute, except on branch cycles
    where it blocks on `case.build` — see item 6) but runs once per
    cycle for decades. Check NCAR/Derecho's **current** queue and billing
@@ -162,9 +173,10 @@ check; read it as history.
    applies to `project`, passed as `qsub -A`.
 
 5. Confirm the `ENSO_Control` conda environment exists on Derecho and has
-   `xarray`/`netCDF4`/`PyYAML` installed. `orchestrator_wrapper.sh` and
-   `python_exe` in `enso_mcb_config.yaml` both run this environment's
-   interpreter **by absolute path, without activating it**:
+   `xarray`/`netCDF4`/`PyYAML` installed. `orchestrator_wrapper.sh`,
+   `create_controller_case.sh` (`ENSO_PYTHON` in both) and `python_exe` in
+   the config file all run this environment's interpreter **by absolute
+   path, without activating it**:
    ```bash
    /glade/work/jabrzenski/conda-envs/ENSO_Control/bin/python3 -c "import xarray, netCDF4, yaml"
    ```
@@ -184,7 +196,7 @@ check; read it as history.
    first bootstrap.
 
 6. **Time one real `case.build` and size the orchestrator's PBS job to
-   match.** On the cycle where warming is detected, the orchestrator job
+   match.** On the cycle where the lineage's event is detected, the orchestrator job
    runs `create_branch_case.sh` synchronously, and that script's
    `./case.build` step runs *inside the orchestrator's own PBS job*. If the
    build overruns the walltime, PBS kills the orchestrator mid-build and
@@ -205,7 +217,9 @@ check; read it as history.
    pick a throwaway branch number, and `STARTDATE` must be a date for which
    `<refcase>` already has an archived restart set — i.e.
    `$SCRATCHROOT/archive/<refcase>/rest/<STARTDATE>-00000/` must exist —
-   otherwise the restart-copy step fails before `case.build` ever runs:
+   otherwise the restart-copy step fails before `case.build` ever runs.
+   `<refcase>`'s case directory must also be under `caseroot`, since the
+   branch copies its `SourceMods/src.cam`:
 
    ```bash
    cd /glade/u/home/jabrzenski/github/ENSO_CESM
@@ -225,8 +239,8 @@ check; read it as history.
    `$ENV{SCRATCH}` and `$ENV{CESMDATAROOT}`, and the build needs the
    compiler/MPI/module environment). `enso_mcb_jobs.create_branch_case()`
    then overwrites every variable the script reads as configuration
-   (`PROJECT`, `CASEROOT`, `SCRATCHROOT`, …) with the values from
-   `enso_mcb_config.yaml`, and strips `DRY_RUN`, so a stray value in the PBS
+   (`PROJECT`, `CASEROOT`, `SCRATCHROOT`, `CASE_TAG`, …) with the values
+   from the lineage's config file, and strips `DRY_RUN`, so a stray value in the PBS
    job environment can't override them. If a live `case.build` or
    `case.submit` fails with an environment-shaped error, such as
    `Undefined env var`, `module: command not found`, a missing compiler or
@@ -240,17 +254,32 @@ Bootstrapping hands an existing case over to the orchestrator. Before you
 run it:
 
 1. **The case must already be built and have finished one run.** Create it
-   with `create_ENSO_controller_case.sh` (which starts it with MCB seeding
-   off, `MCB_seeding_amt = 0`), then in the case directory run
-   `./case.build` and `./case.submit`. Bootstrap does neither. It sets
-   `CONTINUE_RUN=TRUE`, which continues from the case's own last restart,
-   and a case that has never run has none.
-2. **Nothing for the case may be queued or running.**
-   `create_ENSO_controller_case.sh` sets `RESUBMIT=3`, so CIME queues
+   from the lineage's config file:
+
+   ```bash
+   cd /glade/u/home/jabrzenski/github/ENSO_CESM
+   bash create_controller_case.sh lnso_mcb_1051.yaml   # default: enso_mcb_config.yaml
+   ```
+
+   It makes
+   `b.e21.<compset>.<resoln>.<ENSO|LNSO>_JJASONDJF_375cm3.<ens>.branch.000`
+   (`LNSO` for `event: "la_nina"`), a hybrid start on 2030-01-01 from the
+   member `LE2-<ens>.<climatology_member_ordinal>`, with MCB seeding off
+   (`MCB_seeding_amt = 0`) and the MCB mods from `srcdir`. Run it with
+   `DRY_RUN=1` first to see the commands. It stops before building.
+2. **Set the lineage's MCB region mask** in the new case's
+   `SourceMods/src.cam`, by hand. Every MCB branch the orchestrator
+   creates copies `SourceMods/src.cam` from the case it branches from, so
+   what you set here is what every branch of the lineage uses. Then, in
+   the case directory, run `./case.build` and `./case.submit`. Bootstrap
+   does neither. It sets `CONTINUE_RUN=TRUE`, which continues from the
+   case's own last restart, and a case that has never run has none.
+3. **Nothing for the case may be queued or running.**
+   `create_controller_case.sh` sets `RESUBMIT=3`, so CIME queues
    follow-on segments by itself; wait until `qstat -u $USER` shows none of
    them. Bootstrapping while one is in flight puts two jobs on one run
    directory.
-3. **Find where the case stopped**, to choose `--start-year` and
+4. **Find where the case stopped**, to choose `--start-year` and
    `--stop-n` (below). The last date listed is where bootstrap's segment
    will start, and the list shows which restart sets exist:
 
@@ -258,9 +287,9 @@ run it:
    ls /glade/derecho/scratch/jabrzenski/archive/<initial-refcase>/rest/
    ```
 
-4. **Give the run job enough wall time for bootstrap's segment.**
+5. **Give the run job enough wall time for bootstrap's segment.**
    Bootstrap does not change `JOB_WALLCLOCK_TIME`, and
-   `create_ENSO_controller_case.sh` sets it to `1:15:00` for its two-month
+   `create_controller_case.sh` sets it to `1:15:00` for its two-month
    segments. On Derecho one model year of this configuration takes about
    60.5 minutes, so `1:15:00` covers a segment of up to 12 months,
    including every later March-to-March segment, but not the 18-month
@@ -295,19 +324,37 @@ cd /glade/u/home/jabrzenski/github/ENSO_CESM   # the repo checkout: queued jobs 
     --branch-number 0
 ```
 
-These values are for the current deployment (`ens: "1091"` in
-`enso_mcb_config.yaml`); for another lineage, change the `1091`s.
+These values are for the El Niño lineage of `enso_mcb_config.yaml`
+(`ens: "1091"`). A La Niña lineage of member 1051 uses its own config,
+state file, lineage name and first case:
+
+```bash
+/glade/work/jabrzenski/conda-envs/ENSO_Control/bin/python3 enso_mcb_orchestrator.py \
+    --state-file /glade/u/home/jabrzenski/github/ENSO_CESM/state/lnso_mcb_1051.json \
+    --config-file lnso_mcb_1051.yaml \
+    --bootstrap \
+    --lineage-name lnso_mcb_1051 \
+    --initial-refcase b.e21.BSSP370smbb.f09_g17.LNSO_JJASONDJF_375cm3.1051.branch.000 \
+    --start-year <see below> \
+    --stop-n <see below> \
+    --branch-number 0
+```
+
+- `--config-file` is the lineage's config file. Every later orchestrator
+  job is given the same file (as an absolute path), so it must stay where
+  it is for the life of the lineage.
+- `--lineage-name` names the state file's lineage and every orchestrator
+  job of the lineage (`qsub -N`), so keep it unique.
 
 - `--initial-refcase` is the full name of the case being adopted: the
-  directory under `caseroot` that `create_ENSO_controller_case.sh` created
+  directory under `caseroot` that `create_controller_case.sh` created
   (its `runname`). It is **not** the CESM2-LE member that case was started
   from (`b.e21.BSSP370smbb.f09_g17.LE2-1091.005`), which is only a source
   of restart files, not a case directory bootstrap can change.
 - `--branch-number` is the branch number of `--initial-refcase`: `0` for
   `...branch.000`, `9` for `...branch.009`. The first MCB branch this
   lineage creates is that number + 1. It defaults to `0`, which is right
-  for a case made by `create_ENSO_controller_case.sh` as currently
-  configured. When adopting a case with any other suffix, pass it
+  for a case made by `create_controller_case.sh`. When adopting a case with any other suffix, pass it
   explicitly, or the first MCB branch would be `branch.001` and could
   collide with an existing case.
 - `--start-year` and `--stop-n` must meet two conditions.
@@ -315,26 +362,30 @@ These values are for the current deployment (`ens: "1091"` in
     because the first check reads DJF season `start-year` (December
     `start-year`, January–February `start-year + 1`), and every later
     segment then runs March to March. The segment starts where the case
-    stopped (step 3), so `--stop-n` is the number of months from there to
+    stopped (step 4), so `--stop-n` is the number of months from there to
     that March 1 (default 12, for a case sitting at March 1). If the
     segment doesn't end on March 1, the first check reads the wrong months
     (or fails on a missing file) and every later segment is offset from
     the DJF season.
-  - If DJF `start-year` is warm, the first MCB branch starts from the
-    case's **June 1 `start-year`** restart set, so that set must exist.
-    Bootstrap turns on monthly restarts for its own segment, so this holds
-    if the case stopped on or before June 1 `start-year`, or if step 3's
-    listing already shows a `<start-year>-06-01-00000` set. Otherwise a
-    warm first season stops the lineage with `FAILED`, because the
-    branch's restart copy finds nothing.
+  - If the event is detected in DJF `start-year`, the first MCB branch
+    starts from the case's **June 1 `start-year`** restart set, so that
+    set must exist. Bootstrap turns on monthly restarts for its own
+    segment, so this holds if the case stopped on or before June 1
+    `start-year`, or if step 4's listing already shows a
+    `<start-year>-06-01-00000` set. Otherwise an event in the first season
+    stops the lineage with `FAILED`, because the branch's restart copy
+    finds nothing.
 
-  `create_ENSO_controller_case.sh` as configured stops at 2030-09-01. It
+  Preview which seasons of the member would trigger a branch with
+  `scan_warming_years.py` or `scan_cooling_years.py` (see the README).
+
+  A case made by `create_controller_case.sh` stops at 2030-09-01. It
   runs with CIME's default restart settings, so its archive has restart
   sets only at the end of each two-month segment (2030-03-01, 05-01, 07-01
   and 09-01) and none for June 1 2030. Use `--start-year 2031 --stop-n 18`:
   the segment runs from 2030-09-01 to 2032-03-01, writes a 2031-06-01
   restart, and the first check reads DJF 2031. Raise the wall time first
-  (step 4).
+  (step 5).
 
   To test DJF 2030 instead, turn on monthly restarts in the first case
   before its first `./case.submit`:
@@ -357,14 +408,36 @@ sets `STOP_N` to `--stop-n` and `CONTINUE_RUN=TRUE`, runs `case.submit`, and que
 the first orchestrator job dependent on that segment's archive job. It
 returns in a minute or two; from here, the chain runs itself as PBS jobs.
 
-`RESUBMIT=0` matters: the manual `create_ENSO_controller_case.sh` sets
+`RESUBMIT=0` matters: the hand-run `create_controller_case.sh` sets
 `RESUBMIT=3`, and if that were left in place CIME's own auto-resubmit
 would advance the case concurrently with the orchestrator's explicit
 resubmissions — two chains driving one case.
 
 To confirm it worked: the state file shows `"stage": "RUNNING"` with your
 start year and no `failure_reason`, and `qstat -u $USER` shows the run
-job, the `st_archive` job, and a held (`H`) `enso_mcb_orchestrator` job.
+job, the `st_archive` job, and a held (`H`) orchestrator job named after
+the lineage (e.g. `lnso_mcb_1051`).
+
+### Running several lineages
+
+Several lineages can run from one checkout at once, each with its own
+config file, state file and lineage name; bootstrap each one as above.
+Every orchestrator job carries both files to the next
+(`qsub -v STATE_FILE=…,CONFIG_FILE=…`), and is named after its lineage.
+Neither path may contain a comma, which `qsub -v` cannot pass. Things to
+keep apart:
+
+- **Case names.** Branches are named
+  `…<ENSO|LNSO>_JJASONDJF_375cm3.<ens>.branch.<NNN>`, so an El Niño and a
+  La Niña lineage of the same member never collide, but two lineages with
+  the same event and the same `ens` would. Run at most one per event and
+  member.
+- **Baseline cache.** Lineages from the same member share
+  `climatology_cache_dir`. That is intended: builds of the same season at
+  the same time do not interfere.
+- **Jobs queued before `CONFIG_FILE` existed** carry only `STATE_FILE`;
+  the wrapper then reads `enso_mcb_config.yaml`, so leave that file as
+  those lineages' config until their chains have moved on.
 
 ### If bootstrap fails
 
@@ -372,7 +445,7 @@ A failed bootstrap prints its traceback in your terminal and leaves the
 state file at `"stage": "FAILED"` with `"failed_from_stage": "RUNNING"`.
 **Don't follow Signature A below.** Setting the stage back to `RUNNING`
 and running the orchestrator would start a normal cycle, which runs the
-warming check for a year whose history file doesn't exist yet. What to do
+DJF check for a year whose history file doesn't exist yet. What to do
 depends on how far bootstrap got, which `failure_reason` shows:
 
 - **`./xmlchange` failed:** nothing was submitted. Fix the cause, delete
@@ -399,9 +472,11 @@ depends on how far bootstrap got, which `failure_reason` shows:
   lineage got to, but see the warning below: it is **not** updated when a
   CESM job fails, so "state file plus `qstat`" together are the real
   picture.
-- Each orchestrator invocation logs to its PBS job's stdout/stderr file
-  (`enso_mcb_orchestrator.o<jobid>`), including the warming check result
-  whenever one was performed.
+- Each orchestrator invocation logs to its PBS job's stdout/stderr file,
+  `<lineage>.o<jobid>` in the repo checkout (jobs queued before lineage
+  job names existed write `enso_mcb_orchestrator.o<jobid>`), including the
+  DJF check result whenever one was performed, e.g.
+  `la_nina check for <case> year 2033: {"year": 2033, "anomaly_c": -1.21, "cooling": true}`.
 
 ## Recovering from a failure
 
@@ -415,14 +490,16 @@ Symptoms: the state file says `"stage": "FAILED"`, plus
 `"failure_reason"` (the exception). The orchestrator caught the
 exception, recorded it, and exited non-zero without chaining a next job.
 Typical causes: missing SST or history data, an `xmlchange` that failed,
-`case.submit`/`qsub` rejecting the job, a `case.build` failure.
+`case.submit`/`qsub` rejecting the job, a `case.build` failure, or a
+parent case with no `SourceMods/src.cam` to copy (`create_branch_case.sh`
+stops before creating anything).
 
 If the failure came from a `--bootstrap` run (the traceback was in your
 terminal), use [If bootstrap fails](#if-bootstrap-fails) instead. These
 steps are for a lineage that was already running.
 
 1. Read `"failure_reason"` in the state file, and the failing
-   orchestrator job's log (`enso_mcb_orchestrator.o<jobid>`) for the full
+   orchestrator job's log (`<lineage>.o<jobid>`) for the full
    traceback. Failures of subprocesses (CIME, qsub, the branch-case
    script) include the command's captured stdout/stderr in the message.
 2. Fix the underlying issue (missing file, bad path, CIME error, etc.).
@@ -448,7 +525,7 @@ steps are for a lineage that was already running.
      ```bash
      cd /glade/u/home/jabrzenski/github/ENSO_CESM
      # No `conda activate` — see pre-flight item 5.
-     /glade/work/jabrzenski/conda-envs/ENSO_Control/bin/python3 enso_mcb_orchestrator.py --state-file <path> --config-file enso_mcb_config.yaml
+     /glade/work/jabrzenski/conda-envs/ENSO_Control/bin/python3 enso_mcb_orchestrator.py --state-file <path> --config-file <the lineage's config file>
      ```
 
 ### Signature B — a CESM run or archive job failed
@@ -494,13 +571,14 @@ submitted from.
 ```bash
 cd /glade/u/home/jabrzenski/github/ENSO_CESM
 qstat -u $USER                     # note the st_archive job's ID
-qsub -W depend=afterok:<st_archive-job-id> -A UCSD0083 -q main \
-     -v STATE_FILE=/glade/u/home/jabrzenski/github/ENSO_CESM/state/<lineage>.json \
+qsub -W depend=afterok:<st_archive-job-id> -N <lineage> -A UCSD0083 -q main \
+     -v STATE_FILE=/glade/u/home/jabrzenski/github/ENSO_CESM/state/<lineage>.json,CONFIG_FILE=/glade/u/home/jabrzenski/github/ENSO_CESM/<lineage's config>.yaml \
      orchestrator_wrapper.sh
 ```
 
-`-A` and `-q` are `project` and `orchestrator_queue` from
-`enso_mcb_config.yaml`. If the segment has already finished, there is
+`-A` and `-q` are `project` and `orchestrator_queue` from the lineage's
+config file. Without `CONFIG_FILE` the job reads `enso_mcb_config.yaml`,
+which is wrong for any other lineage. If the segment has already finished, there is
 nothing to wait for: run the orchestrator directly as in Signature A
 step 5 instead.
 
@@ -516,8 +594,9 @@ retrying.
 
 ## Stopping a lineage early
 
-The clean way to stop is to cancel only the held `enso_mcb_orchestrator`
-job (`qstat -u $USER`, then `qdel <jobid>`) and let the CESM segment that
+The clean way to stop is to cancel only the lineage's held orchestrator
+job, the one named after the lineage (`qstat -u $USER`, then
+`qdel <jobid>`), and let the CESM segment that
 is already running, and its `st_archive` job, finish. The state file then
 matches a completed segment, so resuming later is just running the
 orchestrator directly as in Signature A step 5.

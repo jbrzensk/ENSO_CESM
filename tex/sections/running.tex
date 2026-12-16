@@ -22,9 +22,10 @@ reference for an operator.
     which Python~3.12 removed, and they find Python through
     \texttt{PATH}. Activating the environment would put its newer Python
     first on \texttt{PATH}, and every CIME call the orchestrator makes
-    would fail. The interpreter path appears twice, as
-    \texttt{python\_exe} in the configuration and \texttt{ENSO\_PYTHON} in
-    \path{orchestrator_wrapper.sh}, and the two must agree.
+    would fail. The interpreter path appears as \texttt{python\_exe} in
+    the configuration and as the default \texttt{ENSO\_PYTHON} in
+    \path{orchestrator_wrapper.sh} and \path{create_controller_case.sh},
+    and they must agree.
   \item A checkout of this repository. Jobs are submitted from it and
     run their relative paths from it.
 \end{itemize}
@@ -34,8 +35,9 @@ reference for an operator.
 The runbook's pre-flight checklist covers the points that cannot be
 checked by the test suite. In summary:
 \begin{itemize}
-  \item fill in \path{enso_mcb_config.yaml}, including the CESM2-LE member
-    ordinal, confirmed by listing the SST archive;
+  \item fill in the lineage's configuration file, a copy of
+    \path{enso_mcb_config.yaml}: the event, the ensemble identifier and
+    the CESM2-LE member ordinal, confirmed by listing the SST archive;
   \item confirm, on one real SST time-series file, that
     \path{time_bound} starts on the first of the averaged month;
   \item confirm short-term archiving is on, that \texttt{case.submit}
@@ -50,17 +52,32 @@ checked by the test suite. In summary:
 
 \subsection{Creating the first case}
 
-\path{create_ENSO_controller_case.sh} creates a lineage's first case. Its
-variables at the top set the ensemble identifier, the CESM2-LE member to
-start from and the start date, which must be a date present in that
-member's restart archive. As configured, it creates
+\path{create_controller_case.sh} creates a lineage's first case from the
+lineage's configuration file:
+{\small
+\begin{verbatim}
+bash create_controller_case.sh <config file>
+\end{verbatim}
+}
+\noindent It takes the CESM2-LE member from \texttt{ens} and
+\texttt{climatology\_member\_ordinal} and the case name's tag from
+\texttt{event}. For the El Ni\~no lineage of Section~\ref{sec:tools} it
+creates
 \path{b.e21.BSSP370smbb.f09_g17.ENSO_JJASONDJF_375cm3.1091.branch.000} as a
-hybrid run from \texttt{LE2-1091.005} on 2030-01-01, with
-\texttt{MCB\_seeding\_amt = 0}, two-month segments and
-\path{RESUBMIT=3}. The script stops before building. The operator then runs
+hybrid run from \texttt{LE2-1091.005}; a La Ni\~na lineage from member
+\texttt{LE2-1051.003} gets
+\path{b.e21.BSSP370smbb.f09_g17.LNSO_JJASONDJF_375cm3.1051.branch.000}.
+Both start on 2030-01-01, a date fixed in the script that must be present
+in the member's restart archive, with \texttt{MCB\_seeding\_amt = 0},
+two-month segments and \path{RESUBMIT=3}. With \texttt{DRY\_RUN=1} the
+script prints its commands instead of running them.
+
+The script stops before building. The operator then sets the MCB region
+mask for the lineage's event in the case's \path{SourceMods/src.cam}; every
+branch of the lineage copies it from its parent. The operator then runs
 \texttt{./case.build} and \texttt{./case.submit} in the case directory and
-waits until every job the case queued has finished. As configured, the case
-ends on 2030-09-01. These runs use CIME's default restart settings, so the
+waits until every job the case queued has finished. The case ends on
+2030-09-01. These runs use CIME's default restart settings, so the
 archive holds a restart set only at the end of each two-month segment
 (1~March, 1~May, 1~July and 1~September 2030) and has no 1~June restart.
 The case also keeps \path{JOB_WALLCLOCK_TIME=1:15:00}, set for two-month
@@ -87,15 +104,16 @@ Bootstrap hands the finished case to the orchestrator:
     --start-year 2031 --stop-n 18 --branch-number 0
 \end{verbatim}
 }
-\noindent The first segment starts where the case stopped, and two
-conditions fix the arguments.
+\noindent A La Ni\~na lineage is bootstrapped the same way, with its own
+configuration file, state file and lineage name. The first segment starts
+where the case stopped, and two conditions fix the arguments.
 \begin{itemize}
   \item The segment must end on 1~March of \texttt{start-year}~+~1,
     because the first test reads DJF season \texttt{start-year}.
     \texttt{-{}-stop-n} is the number of months from the case's last
     restart to that 1~March.
-  \item If season \texttt{start-year} is warm, its branch starts from the
-    case's 1~June \texttt{start-year} restart set, so that set must exist.
+  \item If season \texttt{start-year} is an event, its branch starts from
+    the case's 1~June \texttt{start-year} restart set, so that set must exist.
     Bootstrap turns on monthly restarts, so the condition holds when the
     case stopped on or before 1~June \texttt{start-year}.
 \end{itemize}
@@ -103,7 +121,7 @@ The case above stopped on 2030-09-01 and has no 1~June 2030 restart. The
 example therefore uses \texttt{-{}-start-year 2031 -{}-stop-n 18}. Its first segment
 runs to 2032-03-01 and writes a 1~June 2031 restart, and DJF 2031 is the
 first season tested. It needs the longer wall time set above. \texttt{-{}-start-year 2030 -{}-stop-n 6} would also
-end on 1~March, but a warm DJF 2030 would then stop the lineage with
+end on 1~March, but an event in DJF 2030 would then stop the lineage with
 \texttt{FAILED}, because the branch would find no restart to start from.
 To test DJF 2030 instead, set the three restart settings of
 Section~\ref{sec:restarts} on the first case before its first run.
@@ -124,11 +142,18 @@ two chains would drive one case.
 
 \subsection{Monitoring and stopping}
 
-\texttt{qstat -u \$USER} shows the job the chain is waiting on, the
-lineage's state file shows its stage, case and year, and each orchestrator
-job's log (\path{enso_mcb_orchestrator.o<jobid>}) records the warming
-result of its cycle. The state file is not updated when a CESM job fails
+\texttt{qstat -u \$USER} shows the job the chain is waiting on, under the
+lineage's name; the lineage's state file shows its stage, case and year;
+and each orchestrator job's log (\path{<lineage>.o<jobid>}) records the
+result of its cycle's test. The state file is not updated when a CESM job fails
 (Section~\ref{sec:failures}), so the state file and the queue have to be
 read together. To stop a lineage cleanly, delete only the held
 orchestrator job and let the running segment and its archive job finish.
 The lineage can later be resumed by running the orchestrator once by hand.
+
+Several lineages can run at once from one checkout, each with its own
+configuration file, state file and lineage name. An El Ni\~no and a La
+Ni\~na lineage of the same member have different case names and share the
+baseline cache safely. Two lineages with the same event and the same member
+would give their cases the same names, so at most one should run per event
+and member.

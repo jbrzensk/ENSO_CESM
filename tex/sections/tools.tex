@@ -1,11 +1,11 @@
 \section{Analysis and supporting tools}\label{sec:tools}
 
-Four programs are run by hand (Figure~\ref{fig:tools}). Besides
-\path{create_ENSO_controller_case.sh} (Section~\ref{sec:running}), they are
-a preview tool, an extraction script and a plotting function. The two
-Python tools import the cycle's modules. The preview tool calls the same
-functions as the warming test. The extraction script computes each case's
-box mean with the warming test's own function, and builds its reference
+Five programs are run by hand (Figure~\ref{fig:tools}). Besides
+\path{create_controller_case.sh} (Section~\ref{sec:running}), they are
+two preview tools, an extraction script and a plotting function. The
+Python tools import the cycle's modules. The preview tools call the same
+functions as the DJF tests. The extraction script computes each case's
+box mean with the tests' own function, and builds its reference
 series from the same box, month-location rule and baseline length.
 
 \input{figures/tools}
@@ -17,7 +17,7 @@ seasons of a CESM2-LE member, using only the member's SST time series. It
 needs no model run. It builds each season's baseline with
 \path{build_climatology.py}, averages the season's three months from the
 same files, and compares the difference with the threshold through
-\path{check_warming.py}. The result is the same as the warming test's for
+\path{check_warming.py}. The result is the same as the El Ni\~no test's for
 the same SST, which a test confirms. It prints one line per season, for
 example \texttt{2040 (Dec 2040-Feb 2041): anomaly=+1.500C <-{}- WARMING}, and
 then the results as JSON. A season whose three months are not all in the
@@ -30,7 +30,11 @@ python3 scan_warming_years.py --sst-dir <CESM2-LE SST directory> \
     --start-year 2030 --end-year 2058 --threshold 1.0
 \end{verbatim}
 }
-\noindent The preview describes the member, not a lineage. A lineage
+\noindent \path{scan_cooling_years.py} is its La Ni\~na counterpart. It
+takes the same options, flags a season at or below \texttt{-{}-threshold}
+(default $-1.0\,^{\circ}$C) with \texttt{<-{}- COOLING}, and reuses the
+baselines the El Ni\~no preview cached.
+The preview describes the member, not a lineage. A lineage
 starts as a hybrid run from the member and is seeded after its first
 event, so its events soon differ from the member's.
 
@@ -50,7 +54,8 @@ member's reference series.
 The plotted index for month $m$ of year $Y$ is the case's Ni\~no3.4 SST
 minus the member's mean for month $m$ over years $Y{-}30$ to $Y{-}1$. That is
 the baseline of Equation~\eqref{eq:anomaly} month by month, so the DJF mean
-of the index is exactly the warming test's anomaly; a test confirms this.
+of the index is exactly the anomaly the DJF test compares with the
+threshold; a test confirms this.
 The script treats every case after the first as seeded for its first
 \path{MCB_MONTHS} months. It does not read the seeding from the output, but
 it warns when a case's \path{user_nl_cam} still turns seeding on outside

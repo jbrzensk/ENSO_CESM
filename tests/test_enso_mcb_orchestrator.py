@@ -15,7 +15,6 @@ def config_file(tmp_path):
         resoln: "f09_g17"
         compset: "BSSP370smbb"
         project: "UCSD0083"
-        srcdir: "/tmp/srcdir"
         tagdir: "/tmp/tagdir"
         caseroot: "{tmp_path}/cases"
         scratchroot: "{tmp_path}/scratch"
@@ -36,6 +35,18 @@ def config_file(tmp_path):
 
 
 @pytest.fixture
+def la_nina_config_file(config_file, tmp_path):
+    """The same deployment watching for La Nina instead."""
+    path = tmp_path / "la_nina.yaml"
+    text = open(config_file).read()
+    text = text.replace('warming_threshold_c: 1.0\n', 'cooling_threshold_c: -1.0\n')
+    text = text.replace('check_warming_script: "check_warming.py"\n',
+                        'check_cooling_script: "check_cooling.py"\n')
+    path.write_text('event: "la_nina"\n' + text)
+    return str(path)
+
+
+@pytest.fixture
 def state_file(tmp_path):
     path = tmp_path / "state.json"
     save_state(str(path), CycleState(
@@ -47,7 +58,7 @@ def state_file(tmp_path):
 
 def test_run_cycle_branches_to_mcb_on_when_warming_detected(monkeypatch, config_file, state_file):
     monkeypatch.setattr(jobs, "build_climatology", lambda *a, **k: "/fake/climatology.nc")
-    monkeypatch.setattr(jobs, "run_check_warming",
+    monkeypatch.setattr(jobs, "run_event_check",
                          lambda *a, **k: {"year": 2054, "anomaly_c": 1.4, "warming": True})
     branch_args = {}
     monkeypatch.setattr(jobs, "create_branch_case",
@@ -55,10 +66,12 @@ def test_run_cycle_branches_to_mcb_on_when_warming_detected(monkeypatch, config_
     monkeypatch.setattr(jobs, "submit_case", lambda casedir: "11111")
     submitted_self = {}
     monkeypatch.setattr(jobs, "submit_orchestrator_self",
-                         lambda wrapper, job_id, sf, project=None, queue=None:
+                         lambda wrapper, job_id, sf, cf, project=None, queue=None,
+                                job_name=None:
                              submitted_self.update(
                                  wrapper=wrapper, job_id=job_id, state_file=sf,
-                                 project=project, queue=queue))
+                                 config_file=cf, project=project, queue=queue,
+                                 job_name=job_name))
 
     orch.run_cycle(state_file, config_file)
 
@@ -70,6 +83,7 @@ def test_run_cycle_branches_to_mcb_on_when_warming_detected(monkeypatch, config_
     assert submitted_self["job_id"] == "11111"
     assert submitted_self["project"] == "UCSD0083"
     assert submitted_self["queue"] == "main"
+    assert submitted_self["job_name"] == "enso_mcb_1051"
 
 
 def test_run_cycle_derives_climatology_member_from_ens_and_ordinal_and_passes_result_through(
@@ -78,7 +92,7 @@ def test_run_cycle_derives_climatology_member_from_ens_and_ordinal_and_passes_re
     monkeypatch.setattr(jobs, "build_climatology",
                          lambda *a, **k: climatology_calls.update(args=a) or "/cache/nino34_climatology.nc")
     warming_calls = {}
-    monkeypatch.setattr(jobs, "run_check_warming",
+    monkeypatch.setattr(jobs, "run_event_check",
                          lambda *a, **k: warming_calls.update(args=a) or
                              {"year": 2054, "anomaly_c": 0.2, "warming": False})
     monkeypatch.setattr(jobs, "resubmit_case", lambda casedir, stop_n: "22222")
@@ -107,7 +121,7 @@ def test_run_cycle_derives_climatology_member_from_ens_and_ordinal_and_passes_re
 def test_run_cycle_passes_every_configured_value_to_create_branch_case(
         monkeypatch, config_file, state_file, tmp_path):
     monkeypatch.setattr(jobs, "build_climatology", lambda *a, **k: "/fake/climatology.nc")
-    monkeypatch.setattr(jobs, "run_check_warming",
+    monkeypatch.setattr(jobs, "run_event_check",
                          lambda *a, **k: {"year": 2054, "anomaly_c": 1.4, "warming": True})
     captured = {}
     monkeypatch.setattr(jobs, "create_branch_case",
@@ -118,7 +132,7 @@ def test_run_cycle_passes_every_configured_value_to_create_branch_case(
     orch.run_cycle(state_file, config_file)
 
     (script, ens, refcase, branch_number, startdate, stop_n, mcb_on, caseroot,
-     resoln, compset, project, srcdir, tagdir, scratchroot) = captured["args"]
+     resoln, compset, project, tagdir, scratchroot, case_tag) = captured["args"]
     assert script == "create_branch_case.sh"
     assert ens == "1051"
     assert refcase == "branch.008"
@@ -129,14 +143,14 @@ def test_run_cycle_passes_every_configured_value_to_create_branch_case(
     assert resoln == "f09_g17"
     assert compset == "BSSP370smbb"
     assert project == "UCSD0083"
-    assert srcdir == "/tmp/srcdir"
     assert tagdir == "/tmp/tagdir"
     assert scratchroot == f"{tmp_path}/scratch"
+    assert case_tag == "ENSO_JJASONDJF_375cm3"
 
 
 def test_run_cycle_resubmits_next_year_when_no_warming(monkeypatch, config_file, state_file):
     monkeypatch.setattr(jobs, "build_climatology", lambda *a, **k: "/fake/climatology.nc")
-    monkeypatch.setattr(jobs, "run_check_warming",
+    monkeypatch.setattr(jobs, "run_event_check",
                          lambda *a, **k: {"year": 2054, "anomaly_c": 0.2, "warming": False})
     resubmits = []
     monkeypatch.setattr(jobs, "resubmit_case",
@@ -150,6 +164,82 @@ def test_run_cycle_resubmits_next_year_when_no_warming(monkeypatch, config_file,
     assert new_state.case_name == "branch.008"
     assert new_state.year == 2055
     assert resubmits == [12]
+
+
+def test_la_nina_lineage_runs_the_cooling_check_and_branches_on_cooling(
+        monkeypatch, la_nina_config_file, state_file):
+    monkeypatch.setattr(jobs, "build_climatology", lambda *a, **k: "/fake/climatology.nc")
+    check_calls = []
+    monkeypatch.setattr(jobs, "run_event_check",
+                         lambda *a: check_calls.append(a) or
+                             {"year": 2054, "anomaly_c": -1.3, "cooling": True})
+    branch_args = []
+    monkeypatch.setattr(jobs, "create_branch_case",
+                         lambda *a: branch_args.append(a) or "/cases/branch.009")
+    monkeypatch.setattr(jobs, "submit_case", lambda casedir: "11111")
+    monkeypatch.setattr(jobs, "submit_orchestrator_self", lambda *a, **k: None)
+
+    orch.run_cycle(state_file, la_nina_config_file)
+
+    (_, script, _, _, year, threshold) = check_calls[0]
+    assert (script, year, threshold) == ("check_cooling.py", 2054, -1.0)
+    assert branch_args[0][-1] == "LNSO_JJASONDJF_375cm3"
+    new_state = load_state(state_file)
+    assert new_state.stage == Stage.MCB_ON
+    assert new_state.branch_number == 9
+
+
+def test_la_nina_lineage_runs_the_next_year_when_not_cool_enough(
+        monkeypatch, la_nina_config_file, state_file):
+    monkeypatch.setattr(jobs, "build_climatology", lambda *a, **k: "/fake/climatology.nc")
+    monkeypatch.setattr(jobs, "run_event_check",
+                         lambda *a: {"year": 2054, "anomaly_c": -0.6, "cooling": False})
+    resubmits = []
+    monkeypatch.setattr(jobs, "resubmit_case",
+                         lambda casedir, stop_n: resubmits.append(stop_n) or "22222")
+    monkeypatch.setattr(jobs, "submit_orchestrator_self", lambda *a, **k: None)
+
+    orch.run_cycle(state_file, la_nina_config_file)
+
+    new_state = load_state(state_file)
+    assert (new_state.stage, new_state.year) == (Stage.RUNNING, 2055)
+    assert resubmits == [12]
+
+
+def test_run_cycle_fails_clearly_when_the_check_does_not_report_the_event(
+        monkeypatch, la_nina_config_file, state_file):
+    """check_cooling_script pointed at check_warming.py by mistake."""
+    monkeypatch.setattr(jobs, "build_climatology", lambda *a, **k: "/fake/climatology.nc")
+    monkeypatch.setattr(jobs, "run_event_check",
+                         lambda *a: {"year": 2054, "anomaly_c": 0.2, "warming": False})
+    monkeypatch.setattr(jobs, "resubmit_case", lambda casedir, stop_n: "22222")
+    submitted_self = []
+    monkeypatch.setattr(jobs, "submit_orchestrator_self", lambda *a, **k: submitted_self.append(True))
+
+    with pytest.raises(ValueError, match="'cooling'"):
+        orch.run_cycle(state_file, la_nina_config_file)
+
+    assert submitted_self == []
+
+
+def test_run_cycle_chains_the_next_job_with_the_config_files_absolute_path(
+        monkeypatch, config_file, state_file, tmp_path):
+    """The next job may start in another directory than this one's; a
+    relative config path must still name the same file there."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(jobs, "build_climatology", lambda *a, **k: "/fake/climatology.nc")
+    monkeypatch.setattr(jobs, "run_event_check",
+                         lambda *a: {"year": 2054, "anomaly_c": 0.2, "warming": False})
+    monkeypatch.setattr(jobs, "resubmit_case", lambda casedir, stop_n: "22222")
+    chained = []
+    monkeypatch.setattr(jobs, "submit_orchestrator_self",
+                         lambda wrapper, job_id, sf, cf, project=None, queue=None,
+                                job_name=None:
+                             chained.append((sf, cf)))
+
+    orch.run_cycle(state_file, "config.yaml")
+
+    assert chained == [(state_file, f"{tmp_path}/config.yaml")]
 
 
 def test_run_cycle_flips_mcb_off_and_runs_next_year_after_mcb_segment(monkeypatch, config_file, tmp_path):
@@ -181,7 +271,7 @@ def test_run_cycle_prunes_restarts_of_finished_case_before_branching(
                  "2055-02-01-00000", "2055-03-01-00000"):
         (rest_dir / name).mkdir(parents=True)
     monkeypatch.setattr(jobs, "build_climatology", lambda *a, **k: "/fake/climatology.nc")
-    monkeypatch.setattr(jobs, "run_check_warming",
+    monkeypatch.setattr(jobs, "run_event_check",
                          lambda *a, **k: {"year": 2054, "anomaly_c": 1.4, "warming": True})
     june_restart_at_branch = []
     monkeypatch.setattr(jobs, "create_branch_case",
@@ -220,7 +310,7 @@ def test_run_cycle_continues_when_pruning_restarts_fails(monkeypatch, config_fil
         raise PermissionError(13, "Permission denied", rest_dir)
     monkeypatch.setattr(jobs, "prune_restart_dirs", failing_prune)
     monkeypatch.setattr(jobs, "build_climatology", lambda *a, **k: "/fake/climatology.nc")
-    monkeypatch.setattr(jobs, "run_check_warming",
+    monkeypatch.setattr(jobs, "run_event_check",
                          lambda *a, **k: {"year": 2054, "anomaly_c": 0.2, "warming": False})
     monkeypatch.setattr(jobs, "resubmit_case", lambda casedir, stop_n: "22222")
     submitted_self = []
@@ -241,7 +331,7 @@ def test_run_cycle_stops_and_marks_done_past_end_year(monkeypatch, config_file, 
         branch_number=8, year=2100,
     ))
     monkeypatch.setattr(jobs, "build_climatology", lambda *a, **k: "/fake/climatology.nc")
-    monkeypatch.setattr(jobs, "run_check_warming",
+    monkeypatch.setattr(jobs, "run_event_check",
                          lambda *a, **k: {"year": 2100, "anomaly_c": 0.1, "warming": False})
     submitted_self = []
     monkeypatch.setattr(jobs, "submit_orchestrator_self", lambda *a, **k: submitted_self.append(True))
@@ -262,7 +352,7 @@ def test_run_cycle_does_nothing_for_terminal_states(monkeypatch, config_file, tm
         branch_number=8, year=2060,
     ))
     calls = []
-    for name in ("build_climatology", "run_check_warming", "create_branch_case", "submit_case",
+    for name in ("build_climatology", "run_event_check", "create_branch_case", "submit_case",
                  "resubmit_case", "flip_mcb_off",
                  "configure_case_for_orchestration", "submit_orchestrator_self",
                  "prune_restart_dirs"):
@@ -289,8 +379,11 @@ def test_bootstrap_creates_initial_state_and_submits_first_segment(monkeypatch, 
     calls = bootstrap_recorder(monkeypatch)
     submitted_self = {}
     monkeypatch.setattr(jobs, "submit_orchestrator_self",
-                         lambda wrapper, job_id, sf, project=None, queue=None:
-                             submitted_self.update(job_id=job_id, project=project, queue=queue))
+                         lambda wrapper, job_id, sf, cf, project=None, queue=None,
+                                job_name=None:
+                             submitted_self.update(job_id=job_id, config_file=cf,
+                                                   project=project, queue=queue,
+                                                   job_name=job_name))
 
     orch.bootstrap(str(state_path), config_file, "enso_mcb_1051", "initial-case", 2050)
 
@@ -305,6 +398,8 @@ def test_bootstrap_creates_initial_state_and_submits_first_segment(monkeypatch, 
     assert calls[0][1].endswith("/cases/initial-case")
     assert calls[1] == ("resubmit_case", calls[1][1], 12)
     assert submitted_self["job_id"] == "44444"
+    assert submitted_self["config_file"] == config_file
+    assert submitted_self["job_name"] == "enso_mcb_1051"
     assert submitted_self["project"] == "UCSD0083"
     assert submitted_self["queue"] == "main"
 
@@ -379,7 +474,7 @@ def test_main_marks_failed_and_does_not_resubmit_on_error(monkeypatch, config_fi
         raise RuntimeError("case.submit blew up")
 
     monkeypatch.setattr(jobs, "build_climatology", lambda *a, **k: "/fake/climatology.nc")
-    monkeypatch.setattr(jobs, "run_check_warming", boom)
+    monkeypatch.setattr(jobs, "run_event_check", boom)
     submitted_self = []
     monkeypatch.setattr(jobs, "submit_orchestrator_self", lambda *a, **k: submitted_self.append(True))
     monkeypatch.setattr(
@@ -401,7 +496,7 @@ def test_main_records_failing_stage_and_reason(monkeypatch, config_file, state_f
         raise RuntimeError("check_warming.py failed: history file not found")
 
     monkeypatch.setattr(jobs, "build_climatology", lambda *a, **k: "/fake/climatology.nc")
-    monkeypatch.setattr(jobs, "run_check_warming", boom)
+    monkeypatch.setattr(jobs, "run_event_check", boom)
     monkeypatch.setattr(jobs, "submit_orchestrator_self", lambda *a, **k: None)
     monkeypatch.setattr(
         "sys.argv",

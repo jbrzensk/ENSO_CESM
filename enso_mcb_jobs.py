@@ -25,6 +25,9 @@ STRIPPED_ENV_VARS = ("DRY_RUN",)
 # The season build_climatology.py averages over; part of the cache key.
 CLIMATOLOGY_SEASON = "DJF"
 
+# Characters a PBS job name may not contain; each becomes "_".
+JOB_NAME_BAD_CHARS_RE = re.compile(r"[^A-Za-z0-9_.+-]")
+
 # An archived restart set's directory name: YYYY-MM-DD-SSSSS.
 RESTART_DIR_RE = re.compile(r"^\d{4}-(\d{2})-(\d{2})-\d{5}$")
 # June 1 is the MCB branch point and March 1 ends every segment; no other
@@ -59,7 +62,7 @@ def parse_last_job_id(submit_output: str) -> str:
 
     case.submit prints one line per submitted job (the run job, then the
     short-term archive job). The orchestrator must depend on the *archive*
-    job, since the warming check reads archived output — so prefer the
+    job, since the DJF check reads archived output — so prefer the
     `st_archive` job's line when one is present, rather than blindly
     trusting the last line to be the archive job.
 
@@ -108,8 +111,8 @@ def set_continue_run(case_dir: str, continue_run: bool) -> None:
 def configure_case_for_orchestration(case_dir: str) -> None:
     """Force the XML settings this pipeline depends on onto an existing case.
 
-    The bootstrap case is created outside this automation (by the manual
-    `create_ENSO_controller_case.sh`, which sets `RESUBMIT=3` and never sets
+    The bootstrap case is created outside this automation (by the hand-run
+    `create_controller_case.sh`, which sets `RESUBMIT=3` and never sets
     `DOUT_S`/`STOP_OPTION`/restart frequency). Left alone, CIME's own
     auto-resubmit would advance the case concurrently with the orchestrator's
     explicit resubmissions — two chains driving one case — and no June 1
@@ -215,8 +218,10 @@ def build_climatology(python_exe: str, script_path: str, sst_dir: str, member: s
     return output_path
 
 
-def run_check_warming(python_exe: str, script_path: str, history_files: list,
-                       climatology_file: str, year: int, threshold: float) -> dict:
+def run_event_check(python_exe: str, script_path: str, history_files: list,
+                    climatology_file: str, year: int, threshold: float) -> dict:
+    """Run check_warming.py or check_cooling.py; both take the same options
+    and print one line of JSON."""
     result = subprocess.run(
         [python_exe, script_path,
          "--history-files", *history_files,
@@ -226,14 +231,15 @@ def run_check_warming(python_exe: str, script_path: str, history_files: list,
         capture_output=True, text=True,
     )
     if result.returncode != 0:
-        raise RuntimeError(f"check_warming.py failed: {result.stderr.strip()}")
+        raise RuntimeError(
+            f"{os.path.basename(script_path)} failed: {result.stderr.strip()}")
     return json.loads(result.stdout)
 
 
 def create_branch_case(script_path: str, ens: str, refcase: str, branch_number: int,
                         startdate: str, stop_n: int, mcb_on: bool, caseroot: str,
                         resoln: str, compset: str, project: str,
-                        srcdir: str, tagdir: str, scratchroot: str) -> str:
+                        tagdir: str, scratchroot: str, case_tag: str) -> str:
     env = {
         name: value
         for name, value in os.environ.items()
@@ -249,10 +255,10 @@ def create_branch_case(script_path: str, ens: str, refcase: str, branch_number: 
         "RESOLN": resoln,
         "COMPSET": compset,
         "PROJECT": project,
-        "SRCDIR": srcdir,
         "TAGDIR": tagdir,
         "CASEROOT": caseroot,
         "SCRATCHROOT": scratchroot,
+        "CASE_TAG": case_tag,
     })
     result = _run_checked(["bash", script_path], env=env)
     match = CASEDIR_RE.search(result.stdout)
@@ -261,15 +267,37 @@ def create_branch_case(script_path: str, ens: str, refcase: str, branch_number: 
     return match.group(1)
 
 
+def orchestrator_job_name(lineage_name: str) -> str:
+    """A PBS job name for a lineage's orchestrator jobs: the lineage name,
+    with characters PBS rejects replaced and a leading letter guaranteed."""
+    name = JOB_NAME_BAD_CHARS_RE.sub("_", lineage_name)
+    if not name[:1].isalpha():
+        name = "lineage_" + name
+    return name[:236]  # PBS Pro's limit
+
+
 def submit_orchestrator_self(wrapper_script: str, depend_job_id: str, state_file: str,
-                              project: str = None, queue: str = None) -> str:
+                              config_file: str, project: str = None, queue: str = None,
+                              job_name: str = None) -> str:
+    # The next job gets both files through one `qsub -v` list, which PBS
+    # splits on commas: a comma in either path would hand the job a truncated
+    # path. Several lineages can then run from one checkout, each with its
+    # own state file and config file.
+    for name, path in (("state file", state_file), ("config file", config_file)):
+        if "," in path:
+            raise ValueError(
+                f"{name} path {path!r} contains a comma, which qsub -v cannot pass")
     cmd = ["qsub", "-W", f"depend=afterok:{depend_job_id}"]
+    # -N overrides the wrapper's `#PBS -N enso_mcb_orchestrator`, so each
+    # lineage's jobs, and their <name>.o<jobid> logs, carry its own name.
+    if job_name:
+        cmd += ["-N", orchestrator_job_name(job_name)]
     # -A/-q override the static #PBS lines in orchestrator_wrapper.sh so the
     # account and queue stay tunable from enso_mcb_config.yaml.
     if project:
         cmd += ["-A", project]
     if queue:
         cmd += ["-q", queue]
-    cmd += ["-v", f"STATE_FILE={state_file}", wrapper_script]
+    cmd += ["-v", f"STATE_FILE={state_file},CONFIG_FILE={config_file}", wrapper_script]
     result = _run_checked(cmd)
     return result.stdout.strip()

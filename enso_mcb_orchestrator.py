@@ -5,7 +5,7 @@ import os
 import sys
 
 import enso_mcb_jobs as jobs
-from enso_mcb_config import load_config
+from enso_mcb_config import EVENTS, load_config, member_name
 from enso_mcb_decision import decide_transition
 from enso_mcb_state import CycleState, Stage, load_state, save_state
 
@@ -28,8 +28,18 @@ def restart_dir_path(config: dict, case_name: str) -> str:
     return os.path.join(config["scratchroot"], "archive", case_name, "rest")
 
 
+def event_detected(check_result: dict, result_key: str, script: str) -> bool:
+    """The check's verdict for this lineage's event ("warming" or "cooling")."""
+    if result_key not in check_result:
+        raise ValueError(
+            f"{script} reported {check_result}, with no {result_key!r} result; "
+            "check that the config's check script matches its event")
+    return bool(check_result[result_key])
+
+
 def run_cycle(state_file: str, config_file: str) -> None:
     config = load_config(config_file)
+    event = EVENTS[config["event"]]
     state = load_state(state_file)
 
     if state.stage in (Stage.FAILED, Stage.DONE):
@@ -45,31 +55,35 @@ def run_cycle(state_file: str, config_file: str) -> None:
     except OSError:
         log.exception("Could not prune restart sets in %s; continuing.", rest_dir)
 
-    warming_result = None
+    detected = None
     if state.stage == Stage.RUNNING:
         # Each lineage's climatology is built from the CESM2-LE ensemble
-        # member matching its own `ens`, keeping every lineage's warming
+        # member matching its own `ens`, keeping every lineage's DJF
         # baseline consistent with its own background trajectory. The
         # ordinal suffix (LE2-{ens}.{ordinal}) is not derivable from `ens`
         # alone — CESM2-LE's macro-initialization scheme pairs specific
         # ordinals with specific `ens` values, confirmed per-lineage by a
         # real archive listing (see docs/RUNBOOK.md's pre-flight checklist)
         # rather than assumed.
-        member = f"LE2-{config['ens']}.{config['climatology_member_ordinal']}"
+        member = member_name(config)
         climatology_file = jobs.build_climatology(
             config["python_exe"], config["build_climatology_script"],
             config["climatology_sst_dir"], member,
             config["climatology_forcing_variant"], state.year,
             config["climatology_cache_dir"],
         )
-        warming_result = jobs.run_check_warming(
-            config["python_exe"], config["check_warming_script"],
+        check_script = config[event.script_key]
+        # Run either check_warming or chek_cooling
+        check_result = jobs.run_event_check(
+            config["python_exe"], check_script,
             history_file_paths(config, state.case_name, state.year),
-            climatology_file, state.year, config["warming_threshold_c"],
+            climatology_file, state.year, config[event.threshold_key],
         )
-        log.info("Warming check for %s year %s: %s", state.case_name, state.year, warming_result)
+        log.info("%s check for %s year %s: %s", config["event"], state.case_name,
+                 state.year, check_result)
+        detected = event_detected(check_result, event.result_key, check_script)
 
-    transition = decide_transition(state, warming_result, config["end_year"])
+    transition = decide_transition(state, detected, config["end_year"])
 
     if transition.action == "stop":
         state.stage = Stage.DONE
@@ -83,7 +97,7 @@ def run_cycle(state_file: str, config_file: str) -> None:
             transition.next_branch_number, transition.start_date, transition.stop_n,
             transition.mcb_on, config["caseroot"],
             config["resoln"], config["compset"], config["project"],
-            config["srcdir"], config["tagdir"], config["scratchroot"],
+            config["tagdir"], config["scratchroot"], event.case_tag,
         )
         job_id = jobs.submit_case(casedir)
         state.case_name = os.path.basename(casedir)
@@ -104,7 +118,8 @@ def run_cycle(state_file: str, config_file: str) -> None:
 
     jobs.submit_orchestrator_self(
         config["orchestrator_wrapper_script"], job_id, state_file,
-        config["project"], config["orchestrator_queue"],
+        os.path.abspath(config_file), config["project"], config["orchestrator_queue"],
+        job_name=state.lineage_name,
     )
 
 
@@ -148,7 +163,8 @@ def bootstrap(state_file: str, config_file: str, lineage_name: str,
     job_id = jobs.resubmit_case(casedir, stop_n)
     jobs.submit_orchestrator_self(
         config["orchestrator_wrapper_script"], job_id, state_file,
-        config["project"], config["orchestrator_queue"],
+        os.path.abspath(config_file), config["project"], config["orchestrator_queue"],
+        job_name=lineage_name,
     )
 
 

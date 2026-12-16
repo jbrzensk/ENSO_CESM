@@ -14,21 +14,23 @@
 
     \draw[tr] (-1.8,1.6) -- node[lab, left=2pt] {bootstrap} (run.north west);
     \draw[tr] (run) edge[out=200, in=160, looseness=6]
-      node[lab, left=1pt] {no DJF warming:\\ resubmit Mar--Mar,\\
+      node[lab, left=1pt] {no DJF event:\\ resubmit Mar--Mar,\\
         \texttt{STOP\_N=12},\\ year $Y{+}1$} (run);
     \draw[tr] ([yshift=0.2cm]run.east) --
-      node[lab, above] {DJF warming:\\ branch from $Y$-06-01,\\
+      node[lab, above] {DJF event:\\ branch from $Y$-06-01,\\
         Jun--Feb, seeding on} ([yshift=0.2cm]mcb.west);
     \draw[tr] ([yshift=-0.2cm]mcb.west) --
       node[lab, below] {flip seeding off:\\ resubmit Mar--Mar,\\
         \texttt{STOP\_N=12}, year $Y{+}1$} ([yshift=-0.2cm]run.east);
     \draw[tr] (run.north) |- node[lab, pos=0.25, left] {any step raises} (failed.west);
     \draw[tr] (mcb.north) |- node[lab, pos=0.25, right] {any step raises} (failed.east);
-    \draw[tr] (run.south) |- node[lab, pos=0.25, left] {no DJF warming and\\ $Y{+}1 >$ \texttt{end\_year}} (done.west);
+    \draw[tr] (run.south) |- node[lab, pos=0.25, left] {no DJF event and\\ $Y{+}1 >$ \texttt{end\_year}} (done.west);
     \draw[tr] (mcb.south) |- node[lab, pos=0.25, right] {$Y{+}1 >$ \texttt{end\_year}} (done.east);
   \end{tikzpicture}
   \caption{The stages of a lineage, as recorded in its state file. Each
-    orchestrator job makes exactly one transition. \texttt{FAILED} is
+    orchestrator job makes exactly one transition. The event is an
+    El Ni\~no or, in a La Ni\~na lineage, a La Ni\~na
+    (Section~\ref{sec:detection}). \texttt{FAILED} is
     written only when the orchestrator's own code raises an exception; a
     CESM job that fails leaves the stage unchanged
     (Section~\ref{sec:failures}).}
