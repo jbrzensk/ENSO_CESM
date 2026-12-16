@@ -22,6 +22,8 @@ cycle, the warming check, and how each piece fits together (with diagrams).
 | `enso_mcb_state.py` | Lineage state (`CycleState`, `Stage`) and its JSON persistence. |
 | `enso_mcb_config.py`, `enso_mcb_config.yaml` | Config loading/validation and this deployment's fixed settings. |
 | `check_warming.py` | Computes the Niño3.4 SST anomaly and compares it to the warming threshold. |
+| `check_cooling.py` | La Niña counterpart of `check_warming.py`: same anomaly, flags a season at or below −1.0 °C. Run by hand; the cycle does not call it. |
+| `scan_warming_years.py`, `scan_cooling_years.py` | Hand-run previews of a CESM2-LE member's El Niño and La Niña DJF seasons; they share a baseline cache. |
 | `build_climatology.py` | Builds/caches the rolling 30-season DJF Niño3.4 climatology baseline. |
 | `create_branch_case.sh` | Parameterized CESM branch-case creator, called by the orchestrator (`DRY_RUN=1` supported). |
 | `create_ENSO_controller_case.sh` | Creates a lineage's first case by hand: a hybrid start from a CESM2-LE member, with MCB seeding off. |
@@ -68,6 +70,15 @@ python3 scan_warming_years.py \
 ```
 
 Each output line is one DJF season (December Y to February Y+1), checked exactly as the pipeline's warming check does: the season's Niño3.4 anomaly against the mean of the 30 DJF seasons before it. A line reads `Y (Dec Y-Feb Y+1): anomaly=<value>C`, with `<-- WARMING` added when the anomaly is at or above the threshold, and the results follow as JSON. A season with a missing month is reported as an error, not as a partial mean.
+
+`scan_cooling_years.py` does the same for La Niña: it takes the same options, flags a season with `<-- COOLING` when its anomaly is at or below `--threshold` (default −1.0 °C), and reuses the baselines `scan_warming_years.py` cached.
+
+```bash
+python3 scan_cooling_years.py \
+    --sst-dir /glade/campaign/collections/gdex/data/d651056/CESM2-LE/ocn/proc/tseries/month_1/SST \
+    --member LE2-1091.005 --forcing-variant smbb \
+    --start-year 2016 --end-year 2060
+```
 
 ## Plotting each lineage's Niño3.4 index
 
