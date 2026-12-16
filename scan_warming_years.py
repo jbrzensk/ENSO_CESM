@@ -1,10 +1,18 @@
 #!/usr/bin/env python3
-"""Scan a CESM2-LE member's SST archive for June Nino3.4 warming years.
+"""Scan a CESM2-LE member's SST archive for DJF Niño3.4 warming seasons.
 
-This pre-flight tool uses the same climatology and anomaly logic as
-``build_climatology.py`` and ``check_warming.py`` to preview a member's
-internal ENSO cycle before selecting a ``--start-year`` or hybrid-case
-restart date.
+It applies exactly the warming check's definition of an El Niño season, by
+reusing ``build_climatology.py`` and ``check_warming.py``:
+
+- DJF season Y is December of year Y plus January and February of year Y+1,
+  each month weighted equally;
+- its Niño3.4 anomaly is taken against the mean of the BASELINE_YEARS (30)
+  DJF seasons before it, from the same member's SST archive;
+- the season is warming when the anomaly is at or above the threshold.
+
+It is a hand-run preview, used to look at a member's internal ENSO cycle
+before choosing a ``--start-year`` or a hybrid-case restart date. Nothing in
+the automated cycle calls it.
 
 Inputs
 ------
@@ -15,7 +23,7 @@ member : str
 variant : str
     Forcing variant, such as ``"smbb"``.
 start_year, end_year : int
-    Inclusive range of years to scan.
+    Inclusive range of DJF season years to scan.
 threshold : float
     Nino3.4 anomaly threshold in degrees Celsius.
 cache_dir : str
@@ -24,7 +32,7 @@ cache_dir : str
 Outputs
 -------
 list of dict
-    Results containing each year and its anomaly, warming flag, or error.
+    Results containing each season year and its anomaly, warming flag, or error.
 
 Author
 ------
@@ -35,48 +43,75 @@ Example
 Command line usage::
 
     python scan_warming_years.py --sst-dir /path/to/sst \\
-        --member LE2-1091.005 --start-year 1950 --end-year 2000
-        --threshold 1.5
+        --member LE2-1091.005 --start-year 2030 --end-year 2058 \\
+        --threshold 1.0
 """
 import argparse
 import json
 import os
 import tempfile
 
+import numpy as np
 import xarray as xr
 
 # Use existing build_climatology scripts
-from build_climatology import build_climatology, find_sst_files, nominal_year_month
+from build_climatology import (build_climatology, find_sst_files, nominal_year_month,
+                               season_months)
 from check_warming import compute_anomaly, compute_nino34_sst, is_warming
 
 
-def extract_june_file(sst_dir: str, member: str, variant: str, year: int, output_path: str) -> None:
-    """Write `year`'s actual June SST field to output_path, in the same
-    SST/TAREA/TLAT/TLONG shape build_climatology.py's output uses, so
-    check_warming.compute_nino34_sst() can be reused unchanged."""
+def extract_djf_file(sst_dir: str, member: str, variant: str, season_year: int,
+                     output_path: str) -> None:
+    """Write DJF season `season_year`'s SST field (the equally weighted mean of
+    December season_year, January and February season_year+1) to output_path,
+    in the same SST/TAREA/TLAT/TLONG shape build_climatology.py's output uses,
+    so check_warming.compute_nino34_sst() can be reused unchanged.
+
+    The three months may sit in different tseries files. Raises ValueError if
+    any of them is missing, or if a month appears twice."""
+    wanted = season_months(season_year)
     time_coder = xr.coders.CFDatetimeCoder(use_cftime=True)
-    for path in find_sst_files(sst_dir, member, variant, year, year):
+    sst_by_month = {}
+    area = lat = lon = None
+    for path in find_sst_files(sst_dir, member, variant, season_year, season_year + 1):
         with xr.open_dataset(path, decode_times=time_coder) as ds:
+            sst = ds["SST"]
+            if "z_t" in sst.dims:
+                sst = sst.isel(z_t=0)
             for i in range(ds.sizes["time"]):
-                nominal_year, nominal_month = nominal_year_month(ds, i)
-                if nominal_year != year or nominal_month != 6:
+                year_month = nominal_year_month(ds, i)
+                if year_month not in wanted:
                     continue
-                sst = ds["SST"]
-                if "z_t" in sst.dims:
-                    sst = sst.isel(z_t=0)
-                out = xr.Dataset(
-                    {
-                        "SST": (("nlat", "nlon"), sst.isel(time=i).values.copy()),
-                        "TAREA": (("nlat", "nlon"), ds["TAREA"].values.copy()),
-                    },
-                    coords={
-                        "TLAT": (("nlat", "nlon"), ds["TLAT"].values.copy()),
-                        "TLONG": (("nlat", "nlon"), ds["TLONG"].values.copy()),
-                    },
-                )
-                out.to_netcdf(output_path)
-                return
-    raise ValueError(f"no June {year} SST found for member {member} (variant {variant}) in {sst_dir}")
+                if year_month in sst_by_month:
+                    raise ValueError(
+                        f"duplicate SST value for {year_month[0]:04d}-{year_month[1]:02d} "
+                        f"across SST files for member {member} — overlapping tseries "
+                        f"files in {sst_dir}?"
+                    )
+                sst_by_month[year_month] = sst.isel(time=i).values.copy()
+            if area is None:
+                area = ds["TAREA"].values.copy()
+                lat = ds["TLAT"].values.copy()
+                lon = ds["TLONG"].values.copy()
+
+    missing = [f"{y:04d}-{m:02d}" for y, m in wanted if (y, m) not in sst_by_month]
+    if missing:
+        raise ValueError(
+            f"missing SST data for months {missing} of DJF season {season_year} "
+            f"(member {member}, variant {variant}) in {sst_dir}"
+        )
+
+    out = xr.Dataset(
+        {
+            "SST": (("nlat", "nlon"), np.mean([sst_by_month[ym] for ym in wanted], axis=0)),
+            "TAREA": (("nlat", "nlon"), area),
+        },
+        coords={
+            "TLAT": (("nlat", "nlon"), lat),
+            "TLONG": (("nlat", "nlon"), lon),
+        },
+    )
+    out.to_netcdf(output_path)
 
 
 def scan(sst_dir: str, member: str, variant: str, start_year: int, end_year: int,
@@ -84,12 +119,15 @@ def scan(sst_dir: str, member: str, variant: str, start_year: int, end_year: int
     os.makedirs(cache_dir, exist_ok=True)
     results = []
     for year in range(start_year, end_year + 1):
-        climatology_path = os.path.join(cache_dir, f"climatology_{variant}_{member}_{year}.nc")
-        actual_path = os.path.join(cache_dir, f"actual_june_{variant}_{member}_{year}.nc")
+        # The season is in the name (as in the orchestrator's cache), so a
+        # climatology cached by the earlier June version is never reused.
+        climatology_path = os.path.join(
+            cache_dir, f"nino34_climatology_DJF_{variant}_{member}_{year}.nc")
+        actual_path = os.path.join(cache_dir, f"actual_DJF_{variant}_{member}_{year}.nc")
         try:
             if not os.path.exists(climatology_path):
                 build_climatology(sst_dir, member, variant, year, climatology_path)
-            extract_june_file(sst_dir, member, variant, year, actual_path)
+            extract_djf_file(sst_dir, member, variant, year, actual_path)
             sst_value = compute_nino34_sst(actual_path)
             climatology_value = compute_nino34_sst(climatology_path)
             anomaly_c = compute_anomaly(sst_value, climatology_value)
@@ -112,8 +150,9 @@ def main() -> None:
     parser.add_argument("--member", required=True, help='e.g. "LE2-1091.005"')
     parser.add_argument("--forcing-variant", default="smbb")
     parser.add_argument("--start-year", type=int, required=True,
-                         help="first year to check (needs BASELINE_YEARS of prior June data available)")
-    parser.add_argument("--end-year", type=int, required=True)
+                         help="first DJF season year to check (needs the BASELINE_YEARS seasons before it)")
+    parser.add_argument("--end-year", type=int, required=True,
+                         help="last DJF season year to check")
     parser.add_argument("--threshold", type=float, default=1.0)
     parser.add_argument("--cache-dir", default=os.path.join(tempfile.gettempdir(), "scan_warming_years_cache"),
                          help="climatology files are cached here across years/runs (default: a temp dir)")
@@ -127,7 +166,8 @@ def main() -> None:
             print(f"{r['year']}: ERROR — {r['error']}")
         else:
             flag = " <-- WARMING" if r["warming"] else ""
-            print(f"{r['year']}: anomaly={r['anomaly_c']:+.3f}C{flag}")
+            print(f"{r['year']} (Dec {r['year']}-Feb {r['year'] + 1}): "
+                  f"anomaly={r['anomaly_c']:+.3f}C{flag}")
 
     print(json.dumps(results))
 

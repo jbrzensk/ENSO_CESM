@@ -1,0 +1,76 @@
+\section{Experiment design}\label{sec:design}
+
+\subsection{Lineages and lineage years}
+
+A \emph{lineage} is the chain of cases grown from one CESM2-LE member. It
+advances one \emph{lineage year} at a time. Lineage year $Y$ runs from
+1~March $Y$ to 1~March $Y{+}1$ (\path{STOP_OPTION=nmonths},
+\path{STOP_N=12}). The year starts in March so that each segment ends just
+after DJF season $Y$ (December $Y$, January and February $Y{+}1$), and the
+El Ni\~no test for that season can run as soon as the segment's output has
+been archived.
+
+\subsection{One cycle}
+
+At the end of every lineage year, the workflow computes the DJF Ni\~no3.4
+anomaly of season $Y$ (Section~\ref{sec:detection}) and takes one of two
+paths.
+\begin{itemize}
+  \item \textbf{No El Ni\~no} (anomaly below 1.0\,$^{\circ}$C): the same
+    case is resubmitted with \path{CONTINUE_RUN=TRUE} for lineage year
+    $Y{+}1$.
+  \item \textbf{El Ni\~no} (anomaly at or above 1.0\,$^{\circ}$C): a new
+    case is created as a CIME \emph{branch} from the finished case's
+    1~June~$Y$ restart (\path{RUN_TYPE=branch}, start date $Y$-06-01,
+    \path{STOP_N=9}), with seeding switched on by
+    \mbox{\texttt{MCB\_seeding\_amt = 1}}. It runs with seeding on from
+    June through February (the ``JJASONDJF'' period) and stops on 1~March
+    $Y{+}1$. The workflow then sets \mbox{\texttt{MCB\_seeding\_amt = 0}}
+    in that same branch case and resubmits it for lineage year $Y{+}1$. From then on the branch \emph{is} the
+    lineage. The case that warmed is not run any further.
+\end{itemize}
+Figure~\ref{fig:timeline} shows the second path. The workflow follows the
+same rules every year, with no human judgment involved: the parent of a
+branch is always the case that just finished, the branch always starts on
+1~June $Y$, and the branch number always goes up by one.
+
+\subsection{Cases and their names}
+
+A lineage is a linear chain of cases. Its first case, number 000, is made
+by hand (Section~\ref{sec:running}), and each El Ni\~no adds one case.
+Cases are named
+\begin{center}
+  \path{b.e21.<compset>.<resoln>.ENSO_JJASONDJF_375cm3.<ens>.branch.<NNN>}
+\end{center}
+where \texttt{<NNN>} is the three-digit branch number. Each case is the
+parent of the next. Between them, a parent and its branch cover June $Y$
+to February $Y{+}1$ twice: once without MCB (the parent) and once with it
+(the branch).
+
+\subsection{End of a lineage}
+
+The chain stops when the next lineage year would be later than the
+configured \texttt{end\_year} (2060 in the current deployment). The last
+lineage year simulated is therefore \texttt{end\_year} itself. Its DJF
+season is still tested, and if it is warm, its MCB branch still runs.
+
+\subsection{Two properties of the design}
+
+Anyone reusing this design should know two of its properties.
+
+\paragraph{The trigger uses hindsight.}
+A branch starts from 1~June $Y$ \emph{because} the unperturbed run's DJF
+season $Y$ turned out to be warm. On 1~June a real-world intervention
+could not know that. The design asks how MCB changes an event that is
+known to happen; it is not an intervention triggered by a forecast.
+
+\paragraph{The paired comparison covers only June to February.}
+The parent stops on 1~March $Y{+}1$, so the unperturbed counterpart of a
+branch exists only for June $Y$ to February $Y{+}1$. After that the lineage
+continues from the MCB branch. Every later year therefore carries the
+effects of all earlier interventions, and later El Ni\~no events are found
+in a climate that has already been seeded. The workflow does not produce a
+never-seeded run of the whole period. The CESM2-LE member the lineage
+started from continues without MCB, but it is not a bit-for-bit
+counterpart of the lineage, because a hybrid start does not reproduce the
+member's own trajectory exactly.
