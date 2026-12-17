@@ -80,16 +80,21 @@ waits until every job the case queued has finished. The case ends on
 2030-09-01. These runs use CIME's default restart settings, so the
 archive holds a restart set only at the end of each two-month segment
 (1~March, 1~May, 1~July and 1~September 2030) and has no 1~June restart.
-The case also keeps \path{JOB_WALLCLOCK_TIME=1:15:00}, set for two-month
-segments, and bootstrap does not change it. On Derecho one model year of
-this configuration takes about 60.5 minutes, so 1:15:00 covers the
-12-month segments of the cycle but not the 18-month bootstrap segment below
-(about 91 minutes). Raise it in the case directory before bootstrap:
+The case also keeps \path{JOB_WALLCLOCK_TIME=1:15:00}, which is enough
+only for its two-month segments (about 33 minutes each), and bootstrap does
+not change it. On Derecho one model year of this configuration costs about
+3630 PE-hours, about 3~h~10~min of wall time on the case's 1152 PEs. The
+12-month segments of lineage 1091r took between 3~h~09~min and
+3~h~15~min. The run job therefore needs 4:00:00 for each model year. Set
+it in the case directory before bootstrap:
 {\small
 \begin{verbatim}
-./xmlchange JOB_WALLCLOCK_TIME=2:00:00 --subgroup case.run
+./xmlchange JOB_WALLCLOCK_TIME=4:00:00 --subgroup case.run
 \end{verbatim}
 }
+\noindent The value stays with the case and covers every later 12-month
+segment. The 18-month bootstrap segment below takes about 4~h~45~min and
+needs 6:00:00 instead.
 
 \subsection{Bootstrapping the lineage}
 
@@ -120,13 +125,14 @@ where the case stopped, and two conditions fix the arguments.
 The case above stopped on 2030-09-01 and has no 1~June 2030 restart. The
 example therefore uses \texttt{-{}-start-year 2031 -{}-stop-n 18}. Its first segment
 runs to 2032-03-01 and writes a 1~June 2031 restart, and DJF 2031 is the
-first season tested. It needs the longer wall time set above. \texttt{-{}-start-year 2030 -{}-stop-n 6} would also
+first season tested. It needs the 6:00:00 wall time given above. \texttt{-{}-start-year 2030 -{}-stop-n 6} would also
 end on 1~March, but an event in DJF 2030 would then stop the lineage with
 \texttt{FAILED}, because the branch would find no restart to start from.
 To test DJF 2030 instead, set the three restart settings of
 Section~\ref{sec:restarts} on the first case before its first run.
 Bootstrap can then use \texttt{-{}-start-year 2030 -{}-stop-n 6}, a
-six-month segment within the 1:15:00 wall time.
+six-month segment of about 1~h~40~min, within the 4:00:00 wall time set
+above.
 \texttt{-{}-branch-number} is the number at the end of the adopted case's
 name; the lineage's first MCB branch gets that number plus one.
 

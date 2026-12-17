@@ -289,20 +289,23 @@ run it:
 
 5. **Give the run job enough wall time for bootstrap's segment.**
    Bootstrap does not change `JOB_WALLCLOCK_TIME`, and
-   `create_controller_case.sh` sets it to `1:15:00` for its two-month
-   segments. On Derecho one model year of this configuration takes about
-   60.5 minutes, so `1:15:00` covers a segment of up to 12 months,
-   including every later March-to-March segment, but not the 18-month
-   segment in the example below (about 91 minutes). For a segment longer
-   than 12 months, raise it in the case directory before bootstrapping:
+   `create_controller_case.sh` sets it to `1:15:00`, which is enough only
+   for its own two-month segments (about 33 minutes each). On Derecho one
+   model year of this configuration costs about 3630 PE-hours, about
+   3 h 10 min of wall time on the case's 1152 PEs. The 12-month segments
+   of lineage 1091r took between 3 h 09 min and 3 h 15 min. **Use
+   `4:00:00` for each model year.** Set it in the case directory before
+   bootstrapping:
 
    ```bash
    cd /glade/work/jabrzenski/cases/ENSO_walker/<initial-refcase>
-   ./xmlchange JOB_WALLCLOCK_TIME=2:00:00 --subgroup case.run
+   ./xmlchange JOB_WALLCLOCK_TIME=4:00:00 --subgroup case.run
    ```
 
-   The new value stays for the case's later 12-month segments, which is
-   harmless. MCB branch cases get `4:00:00` from `create_branch_case.sh`.
+   The value stays with the case. It covers a bootstrap segment of up to
+   12 months, and every later March-to-March segment. The 18-month segment
+   in the example below takes about 4 h 45 min: set `6:00:00` for it
+   instead. MCB branch cases get `4:00:00` from `create_branch_case.sh`.
 
 Bootstrap refuses to run if the state file already exists, since a second
 bootstrap would start a second segment and a second orchestrator chain on
@@ -384,8 +387,8 @@ state file, lineage name and first case:
   sets only at the end of each two-month segment (2030-03-01, 05-01, 07-01
   and 09-01) and none for June 1 2030. Use `--start-year 2031 --stop-n 18`:
   the segment runs from 2030-09-01 to 2032-03-01, writes a 2031-06-01
-  restart, and the first check reads DJF 2031. Raise the wall time first
-  (step 5).
+  restart, and the first check reads DJF 2031. Set the wall time to
+  `6:00:00` first (step 5).
 
   To test DJF 2030 instead, turn on monthly restarts in the first case
   before its first `./case.submit`:
@@ -397,8 +400,9 @@ state file, lineage name and first case:
   ```
 
   The case then has a 2030-06-01 restart set, and
-  `--start-year 2030 --stop-n 6` (2030-09-01 to 2031-03-01) runs within the
-  case's `1:15:00` wall time.
+  `--start-year 2030 --stop-n 6` (2030-09-01 to 2031-03-01) can be used.
+  That segment takes about 1 h 40 min, more than the case's `1:15:00`, so
+  set `4:00:00` first (step 5).
 
 Bootstrap writes the state file first, then forces the XML settings the
 pipeline requires onto the adopted case (`RESUBMIT=0`,

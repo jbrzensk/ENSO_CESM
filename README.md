@@ -169,7 +169,10 @@ The points the test suite cannot reach were confirmed on Derecho, and the
 [docs/RUNBOOK.md](docs/RUNBOOK.md#pre-flight-checklist-do-this-once-before-the-first-bootstrap)
 records each one with its date: `case.submit`'s job-ID output, POP history
 file naming and variables, and `case.build` timing. A model year of this
-configuration takes about 60.5 minutes on Derecho. On another system, or
+configuration costs about 3630 PE-hours on Derecho, about 3 h 10 min of
+wall time on the default 1152 PEs, so a run job needs
+`JOB_WALLCLOCK_TIME=4:00:00` for each model year it runs (see the
+runbook's bootstrap step 5). On another system, or
 with another compset or resolution, work through the checklist again before
 the first bootstrap.
 
